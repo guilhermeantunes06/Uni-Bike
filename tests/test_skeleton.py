@@ -28,14 +28,14 @@ def test_health_endpoint_traverses_all_layers(client: TestClient) -> None:
 
 
 def test_list_bikes_returns_seeded_fleet(client: TestClient) -> None:
-    """Verifica que GET /api/ebikes devolve a bicicleta inicial persistida em SQLite."""
+    """Verifica que GET /api/ebikes devolve a frota inicial persistida em SQLite."""
     response = client.get("/api/ebikes")
     assert response.status_code == 200
     bikes = response.json()
-    assert len(bikes) == 1
-    assert bikes[0]["id"] == "BIKE-001"
-    assert bikes[0]["qr_code"] == "QR-BIKE-001"
-    assert bikes[0]["estado"] == "Disponivel"
+    assert len(bikes) == 4
+    bike = next(b for b in bikes if b["id"] == "BIKE-001")
+    assert bike["qr_code"] == "QR-BIKE-001"
+    assert bike["estado"] == "Disponivel"
 
 
 def test_web_ui_is_served(client: TestClient) -> None:
@@ -44,3 +44,12 @@ def test_web_ui_is_served(client: TestClient) -> None:
     assert response.status_code == 200
     assert 'data-testid="app-title"' in response.text
     assert 'data-testid="bikes-list"' in response.text
+    assert 'data-testid="home-map"' in response.text
+    assert 'data-testid="reset-demo-btn"' in response.text
+
+
+def test_reset_endpoint_restores_seed_state(client: TestClient) -> None:
+    """Verifica que POST /api/test/reset repõe a base de dados para testes Playwright."""
+    res = client.post("/api/test/reset")
+    assert res.status_code == 200
+    assert res.json()["status"] == "reset"
