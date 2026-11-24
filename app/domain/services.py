@@ -1,6 +1,54 @@
 """Camada de lógica de domínio do Uni-Bike."""
 
+import math
+import os
 import sqlite3
+import time
+from datetime import datetime, timezone
+from uuid import uuid4
+
+CO2_KG_PER_KM = 0.14
+
+
+def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Calcula a distância geodésica em metros entre duas coordenadas GPS."""
+    radius_m = 6_371_000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+    a = (
+        math.sin(d_phi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    )
+    return 2 * radius_m * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+from app.domain.security import create_jwt_token, decode_jwt_token
+from app.infrastructure.simulators import IoTLockSimulator, SSOSimulator
+
+
+class DomainError(Exception):
+    """Exceção base para violações de regras de negócio no domínio."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+class AuthError(DomainError):
+    """Erro de autenticação ou elegibilidade institucional (BR-02)."""
+
+
+class RideError(DomainError):
+    """Erro de validação de desbloqueio ou operação de viagem (BR-01, BR-05, BR-06)."""
+
+
+class TelemetryError(DomainError):
+    """Erro de ingestão ou validação de telemetria IoT."""
+
+
+class ESGError(DomainError):
+    """Erro de consulta ou exportação de métricas ESG."""
 
 
 class SystemHealthService:
@@ -21,3 +69,733 @@ class SystemHealthService:
             "SELECT id, qr_code, estado, bateria_pct, doca_id FROM ebikes ORDER BY id"
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+class AuthService:
+    """Serviço de autenticação federada institucional e emissão de JWT (UC-07.S1)."""
+
+    def __init__(
+        self, conn: sqlite3.Connection, sso_simulator: SSOSimulator | None = None
+    ) -> None:
+        self.conn = conn
+        self.sso_simulator = sso_simulator or SSOSimulator()
+
+    def login_with_sso(
+        self,
+        email: str,
+        provider: str = "google_workspace",
+        password: str | None = None,
+    ) -> dict[str, object]:
+        """Autentica o utilizador via IdP institucional e valida contrato/perfil ativo (BR-02)."""
+        try:
+            identity = self.sso_simulator.authenticate_federated(
+                email, provider, password=password
+            )
+        except ValueError as exc:
+            raise AuthError(str(exc), status_code=400) from exc
+
+        org = self.conn.execute(
+            """
+            SELECT id, nome, dominio_email, contrato_ativo
+            FROM organizacoes
+            WHERE LOWER(dominio_email) = ?
+            """,
+            (identity["domain"],),
+        ).fetchone()
+
+        if org is None or int(org["contrato_ativo"]) != 1:
+            raise AuthError(
+                "Conta inativa/suspensa: organização sem contrato ativo ou domínio não autorizado.",
+                status_code=403,
+            )
+
+        user = self.conn.execute(
+            """
+            SELECT id, email, nome, organizacao_id, ativo, password, role
+            FROM utilizadores
+            WHERE LOWER(email) = ?
+            """,
+            (identity["email"],),
+        ).fetchone()
+
+        if user is None:
+            user_id = f"USR-{uuid4().hex[:8].upper()}"
+            user_pass = password if password is not None else "demo123"
+            self.conn.execute(
+                """
+                INSERT INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
+                VALUES (?, ?, ?, ?, 1, ?, 'user')
+                """,
+                (user_id, identity["email"], identity["name"], org["id"], user_pass),
+            )
+            self.conn.commit()
+            user_data = {
+                "id": user_id,
+                "email": identity["email"],
+                "nome": identity["name"],
+                "organizacao_id": org["id"],
+                "organizacao_nome": org["nome"],
+                "estado": "Ativo",
+                "role": "user",
+            }
+        else:
+            if int(user["ativo"]) != 1:
+                raise AuthError(
+                    "Conta inativa/suspensa: o utilizador encontra-se suspenso.",
+                    status_code=403,
+                )
+            if password is not None and password != user["password"]:
+                raise AuthError(
+                    "Credenciais inválidas: palavra-passe incorreta.",
+                    status_code=401,
+                )
+            user_data = {
+                "id": user["id"],
+                "email": user["email"],
+                "nome": user["nome"],
+                "organizacao_id": user["organizacao_id"],
+                "organizacao_nome": org["nome"],
+                "estado": "Ativo",
+                "role": user["role"],
+            }
+
+        token = create_jwt_token(
+            {
+                "sub": user_data["id"],
+                "email": user_data["email"],
+                "org_id": user_data["organizacao_id"],
+                "role": user_data["role"],
+                "provider": identity["provider"],
+            }
+        )
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "user": user_data,
+        }
+
+    def get_authenticated_user(self, token: str) -> dict[str, object]:
+        """Valida o token JWT e devolve o perfil atual se continuar elegível (BR-02)."""
+        try:
+            claims = decode_jwt_token(token)
+        except ValueError as exc:
+            raise AuthError(str(exc), status_code=401) from exc
+
+        row = self.conn.execute(
+            """
+            SELECT u.id, u.email, u.nome, u.organizacao_id, u.ativo, u.role,
+                   o.nome AS organizacao_nome, o.contrato_ativo
+            FROM utilizadores u
+            JOIN organizacoes o ON o.id = u.organizacao_id
+            WHERE u.id = ?
+            """,
+            (claims.get("sub"),),
+        ).fetchone()
+
+        if row is None or int(row["ativo"]) != 1 or int(row["contrato_ativo"]) != 1:
+            raise AuthError(
+                "Conta inativa/suspensa: acesso revogado pela organização.",
+                status_code=403,
+            )
+
+        return {
+            "id": row["id"],
+            "email": row["email"],
+            "nome": row["nome"],
+            "organizacao_id": row["organizacao_id"],
+            "organizacao_nome": row["organizacao_nome"],
+            "estado": "Ativo",
+            "role": row["role"],
+        }
+
+
+class RideService:
+    """Serviço de gestão de docas e início de viagens por QR Code (UC-01.S1)."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        iot_simulator: IoTLockSimulator | None = None,
+    ) -> None:
+        self.conn = conn
+        self.iot_simulator = iot_simulator or IoTLockSimulator()
+
+    def list_docas(self) -> list[dict[str, object]]:
+        """Lista todas as docas oficiais com o número de e-bikes elegíveis disponíveis."""
+        rows = self.conn.execute(
+            """
+            SELECT d.id, d.nome, d.latitude, d.longitude, d.raio_geofence_m, d.capacidade,
+                   COUNT(CASE WHEN e.estado = 'Disponivel' AND e.bateria_pct > 20 THEN 1 END)
+                       AS ebikes_disponiveis
+            FROM docas d
+            LEFT JOIN ebikes e ON e.doca_id = d.id
+            GROUP BY d.id
+            ORDER BY d.id
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def _validate_operating_hours() -> None:
+        """Valida o horário operacional da rede: 06:00 às 00:00 (BR-01)."""
+        override = os.environ.get("UNIBIKE_CURRENT_HOUR")
+        hour = int(override) if override is not None else datetime.now().hour
+        if not (6 <= hour < 24):
+            raise RideError(
+                "Rede encerrada: horário de funcionamento é das 06:00 às 00:00 (BR-01).",
+                status_code=400,
+            )
+
+    def unlock_by_qr(self, utilizador_id: str, qr_code: str) -> dict[str, object]:
+        """Valida regras de negócio e envia comando de desbloqueio IoT de forma atómica."""
+        start = time.perf_counter()
+        self._validate_operating_hours()
+
+        cleaned_qr = qr_code.strip()
+        if not cleaned_qr:
+            raise RideError("Código QR inválido ou vazio.", status_code=400)
+
+        active_ride = self.conn.execute(
+            "SELECT id FROM viagens WHERE utilizador_id = ? AND estado = 'EmCurso'",
+            (utilizador_id,),
+        ).fetchone()
+        if active_ride is not None:
+            raise RideError(
+                "Já possui uma viagem ativa em curso (BR-06).",
+                status_code=400,
+            )
+
+        ebike = self.conn.execute(
+            """
+            SELECT id, qr_code, estado, bateria_pct, doca_id
+            FROM ebikes
+            WHERE qr_code = ?
+            """,
+            (cleaned_qr,),
+        ).fetchone()
+        if ebike is None:
+            raise RideError("Código QR de e-bike não encontrado.", status_code=404)
+
+        if ebike["estado"] != "Disponivel" or ebike["doca_id"] is None:
+            raise RideError(
+                "A e-bike não está disponível numa doca oficial.",
+                status_code=400,
+            )
+
+        if int(ebike["bateria_pct"]) <= 20:
+            raise RideError(
+                "Bateria insuficiente (<= 20%) para iniciar viagem (BR-05).",
+                status_code=400,
+            )
+
+        viagem_id = f"VG-{uuid4().hex[:8].upper()}"
+        inicio_ts = datetime.now(timezone.utc).isoformat()
+
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            updated = self.conn.execute(
+                """
+                UPDATE ebikes
+                SET estado = 'Em Viagem', doca_id = NULL
+                WHERE id = ? AND estado = 'Disponivel' AND bateria_pct > 20
+                """,
+                (ebike["id"],),
+            )
+            if updated.rowcount != 1:
+                raise RideError(
+                    "A e-bike deixou de estar disponível.",
+                    status_code=400,
+                )
+
+            if not self.iot_simulator.send_unlock_command(ebike["id"]):
+                raise RideError(
+                    "Falha na confirmação de abertura da tranca IoT (RNF-01).",
+                    status_code=503,
+                )
+
+            self.conn.execute(
+                """
+                INSERT INTO viagens (id, utilizador_id, ebike_id, doca_origem_id, estado, inicio_ts)
+                VALUES (?, ?, ?, ?, 'EmCurso', ?)
+                """,
+                (viagem_id, utilizador_id, ebike["id"], ebike["doca_id"], inicio_ts),
+            )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+        return {
+            "cadeado_aberto": True,
+            "elapsed_ms": elapsed_ms,
+            "ebike_estado": "Em Viagem",
+            "viagem": {
+                "id": viagem_id,
+                "utilizador_id": utilizador_id,
+                "ebike_id": ebike["id"],
+                "doca_origem_id": ebike["doca_id"],
+                "estado": "EmCurso",
+                "inicio_ts": inicio_ts,
+            },
+        }
+
+    def get_active_ride(self, utilizador_id: str) -> dict[str, object]:
+        """Devolve os detalhes da viagem ativa em curso do utilizador."""
+        row = self.conn.execute(
+            """
+            SELECT v.id, v.utilizador_id, v.ebike_id, v.doca_origem_id, v.estado, v.inicio_ts,
+                   d.nome AS doca_origem_nome
+            FROM viagens v
+            JOIN docas d ON d.id = v.doca_origem_id
+            WHERE v.utilizador_id = ? AND v.estado = 'EmCurso'
+            """,
+            (utilizador_id,),
+        ).fetchone()
+        if row is None:
+            raise RideError("Utilizador sem viagem ativa no momento.", status_code=404)
+        return dict(row)
+
+    def lock_and_end_ride(
+        self,
+        utilizador_id: str,
+        viagem_id: str,
+        doca_destino_id: str,
+        latitude: float,
+        longitude: float,
+    ) -> dict[str, object]:
+        """Valida geofence da doca oficial (BR-04), bloqueia e-bike e calcula CO2 (BR-03)."""
+        start = time.perf_counter()
+        ride = self.conn.execute(
+            """
+            SELECT v.id, v.utilizador_id, v.ebike_id, v.doca_origem_id, v.inicio_ts,
+                   u.organizacao_id
+            FROM viagens v
+            JOIN utilizadores u ON u.id = v.utilizador_id
+            WHERE v.id = ? AND v.utilizador_id = ? AND v.estado = 'EmCurso'
+            """,
+            (viagem_id, utilizador_id),
+        ).fetchone()
+        if ride is None:
+            raise RideError("Viagem ativa não encontrada para este utilizador.", status_code=404)
+
+        dest_dock = self.conn.execute(
+            """
+            SELECT id, nome, latitude, longitude, raio_geofence_m
+            FROM docas
+            WHERE id = ?
+            """,
+            (doca_destino_id,),
+        ).fetchone()
+        if dest_dock is None:
+            raise RideError("Doca de destino não encontrada.", status_code=404)
+
+        dist_to_dock_m = haversine_meters(
+            latitude, longitude, float(dest_dock["latitude"]), float(dest_dock["longitude"])
+        )
+        if dist_to_dock_m > float(dest_dock["raio_geofence_m"]):
+            raise RideError(
+                f"Bicicleta fora do raio de geofence da doca oficial ({dist_to_dock_m:.1f}m > "
+                f"{dest_dock['raio_geofence_m']}m) (BR-04).",
+                status_code=400,
+            )
+
+        origin_dock = self.conn.execute(
+            "SELECT latitude, longitude FROM docas WHERE id = ?",
+            (ride["doca_origem_id"],),
+        ).fetchone()
+        ride_meters = (
+            haversine_meters(
+                float(origin_dock["latitude"]),
+                float(origin_dock["longitude"]),
+                float(dest_dock["latitude"]),
+                float(dest_dock["longitude"]),
+            )
+            if origin_dock
+            else 0.0
+        )
+        distancia_km = round(ride_meters / 1000.0, 2) if ride_meters >= 50 else 0.50
+        co2_poupado_kg = round(distancia_km * CO2_KG_PER_KM, 2)
+
+        fim_dt = datetime.now(timezone.utc)
+        inicio_dt = datetime.fromisoformat(ride["inicio_ts"])
+        duracao_seg = max(1, int((fim_dt - inicio_dt).total_seconds()))
+        fim_ts = fim_dt.isoformat()
+
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            if not self.iot_simulator.send_lock_command(ride["ebike_id"]):
+                raise RideError(
+                    "Falha na confirmação do bloqueio físico da tranca IoT (RNF-06).",
+                    status_code=503,
+                )
+
+            self.conn.execute(
+                """
+                UPDATE viagens
+                SET doca_destino_id = ?, estado = 'Concluida',
+                    distancia_km = ?, co2_poupado_kg = ?, fim_ts = ?
+                WHERE id = ? AND estado = 'EmCurso'
+                """,
+                (doca_destino_id, distancia_km, co2_poupado_kg, fim_ts, viagem_id),
+            )
+            self.conn.execute(
+                """
+                UPDATE ebikes
+                SET estado = 'Disponivel', doca_id = ?, latitude = ?, longitude = ?, ultimo_heartbeat = ?
+                WHERE id = ?
+                """,
+                (
+                    doca_destino_id,
+                    float(dest_dock["latitude"]),
+                    float(dest_dock["longitude"]),
+                    fim_ts,
+                    ride["ebike_id"],
+                ),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO metricas_esg (organizacao_id, total_viagens, total_km, total_co2_poupado_kg)
+                VALUES (?, 1, ?, ?)
+                ON CONFLICT(organizacao_id) DO UPDATE SET
+                    total_viagens = total_viagens + 1,
+                    total_km = ROUND(total_km + excluded.total_km, 2),
+                    total_co2_poupado_kg = ROUND(total_co2_poupado_kg + excluded.total_co2_poupado_kg, 2)
+                """,
+                (ride["organizacao_id"], distancia_km, co2_poupado_kg),
+            )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+        return {
+            "cadeado_fechado": True,
+            "elapsed_ms": elapsed_ms,
+            "ebike_estado": "Disponivel",
+            "doca_destino_nome": dest_dock["nome"],
+            "duracao_seg": duracao_seg,
+            "distancia_km": distancia_km,
+            "co2_poupado_kg": co2_poupado_kg,
+            "viagem": {
+                "id": viagem_id,
+                "ebike_id": ride["ebike_id"],
+                "doca_origem_id": ride["doca_origem_id"],
+                "doca_destino_id": doca_destino_id,
+                "estado": "Concluida",
+                "distancia_km": distancia_km,
+                "co2_poupado_kg": co2_poupado_kg,
+                "inicio_ts": ride["inicio_ts"],
+                "fim_ts": fim_ts,
+            },
+        }
+
+
+class TelemetryService:
+    """Serviço de ingestão de telemetria e monitorização da frota (UC-06.S1)."""
+
+    HEARTBEAT_TIMEOUT_SECONDS = 2 * 3600  # 2 horas (CT-06.3)
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    @staticmethod
+    def classify_battery_color(bateria_pct: int) -> str:
+        """Classifica nível de carga por cor conforme CT-06.1 e BR-05."""
+        if bateria_pct > 50:
+            return "verde"
+        if bateria_pct >= 20:
+            return "amarelo"
+        return "vermelho"
+
+    def ingest_telemetry(
+        self,
+        ebike_id: str,
+        bateria_pct: int,
+        latitude: float,
+        longitude: float,
+        timestamp: str | None = None,
+    ) -> dict[str, object]:
+        """Processa pacote de telemetria IoT e gera alerta se carga < 15% (BR-05)."""
+        if not (0 <= bateria_pct <= 100):
+            raise TelemetryError("Percentagem de bateria inválida (0-100).", status_code=400)
+
+        bike = self.conn.execute(
+            "SELECT id, estado FROM ebikes WHERE id = ?",
+            (ebike_id,),
+        ).fetchone()
+        if bike is None:
+            raise TelemetryError("e-Bike não encontrada.", status_code=404)
+
+        ts = timestamp or datetime.now(timezone.utc).isoformat()
+        new_estado = "Disponivel" if bike["estado"] == "Sem Sinal / Offline" else bike["estado"]
+
+        log_id = f"TEL-{uuid4().hex[:8].upper()}"
+        self.conn.execute(
+            """
+            INSERT INTO telemetria_logs (id, ebike_id, bateria_pct, latitude, longitude, timestamp)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (log_id, ebike_id, bateria_pct, latitude, longitude, ts),
+        )
+        self.conn.execute(
+            """
+            UPDATE ebikes
+            SET bateria_pct = ?, latitude = ?, longitude = ?, ultimo_heartbeat = ?, estado = ?
+            WHERE id = ?
+            """,
+            (bateria_pct, latitude, longitude, ts, new_estado, ebike_id),
+        )
+
+        alerta_gerado = False
+        if bateria_pct < 15:
+            self.conn.execute(
+                """
+                INSERT INTO alertas_manutencao
+                    (id, ebike_id, tipo, severidade, mensagem, criado_em, resolvido)
+                VALUES (?, ?, 'BATERIA_CRITICA', 'ALTA', ?, ?, 0)
+                """,
+                (
+                    f"ALT-{uuid4().hex[:8].upper()}",
+                    ebike_id,
+                    f"Bateria crítica ({bateria_pct}% < 15%) — requer recolha/recarga (BR-05).",
+                    ts,
+                ),
+            )
+            alerta_gerado = True
+
+        self.conn.commit()
+        return {
+            "log_id": log_id,
+            "ebike_id": ebike_id,
+            "bateria_pct": bateria_pct,
+            "cor_bateria": self.classify_battery_color(bateria_pct),
+            "alerta_bateria_critica": alerta_gerado,
+            "timestamp": ts,
+        }
+
+    def check_heartbeats(self, reference_time: datetime | None = None) -> list[str]:
+        """Sinaliza como 'Sem Sinal / Offline' e-bikes sem telemetria há mais de 2 horas."""
+        now = reference_time or datetime.now(timezone.utc)
+        rows = self.conn.execute(
+            "SELECT id, estado, ultimo_heartbeat FROM ebikes WHERE ultimo_heartbeat IS NOT NULL"
+        ).fetchall()
+
+        marked_offline: list[str] = []
+        for row in rows:
+            last_hb = datetime.fromisoformat(row["ultimo_heartbeat"])
+            if last_hb.tzinfo is None:
+                last_hb = last_hb.replace(tzinfo=timezone.utc)
+            elapsed = (now - last_hb).total_seconds()
+            if elapsed > self.HEARTBEAT_TIMEOUT_SECONDS and row["estado"] != "Sem Sinal / Offline":
+                self.conn.execute(
+                    "UPDATE ebikes SET estado = 'Sem Sinal / Offline' WHERE id = ?",
+                    (row["id"],),
+                )
+                self.conn.execute(
+                    """
+                    INSERT INTO alertas_manutencao
+                        (id, ebike_id, tipo, severidade, mensagem, criado_em, resolvido)
+                    VALUES (?, ?, 'SEM_SINAL', 'PRIORITARIA', ?, ?, 0)
+                    """,
+                    (
+                        f"ALT-{uuid4().hex[:8].upper()}",
+                        row["id"],
+                        f"e-Bike {row['id']} sem sinal de telemetria há mais de 2 horas (CT-06.3).",
+                        now.isoformat(),
+                    ),
+                )
+                marked_offline.append(row["id"])
+
+        if marked_offline:
+            self.conn.commit()
+        return marked_offline
+
+    def get_live_telemetry(self, reference_time: datetime | None = None) -> dict[str, object]:
+        """Devolve estado consolidado da frota para a consola operacional (RNF-02 <= 30s)."""
+        self.check_heartbeats(reference_time)
+        bikes = self.conn.execute(
+            """
+            SELECT id, qr_code, estado, bateria_pct, latitude, longitude, doca_id, ultimo_heartbeat
+            FROM ebikes
+            ORDER BY id
+            """
+        ).fetchall()
+        enriched_bikes = [
+            {
+                **dict(b),
+                "cor_bateria": self.classify_battery_color(int(b["bateria_pct"])),
+            }
+            for b in bikes
+        ]
+
+        alerts = self.conn.execute(
+            """
+            SELECT id, ebike_id, tipo, severidade, mensagem, criado_em
+            FROM alertas_manutencao
+            WHERE resolvido = 0
+            ORDER BY criado_em DESC
+            """
+        ).fetchall()
+
+        return {
+            "refresh_interval_s": 15,
+            "ebikes": enriched_bikes,
+            "alertas": [dict(a) for a in alerts],
+        }
+
+
+class ESGService:
+    """Serviço de consulta agregada e exportação de relatórios ESG (UC-08.S1)."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    @staticmethod
+    def _build_minimal_pdf(lines: list[str]) -> bytes:
+        """Constrói um documento PDF 1.4 válido sem dependências externas (< 5s)."""
+        escaped_ops = []
+        y = 760
+        for line in lines:
+            safe = (
+                line.replace("\\", "\\\\")
+                .replace("(", "\\(")
+                .replace(")", "\\)")
+                .encode("latin-1", "replace")
+                .decode("latin-1")
+            )
+            escaped_ops.append(f"BT /F1 12 Tf 50 {y} Td ({safe}) Tj ET")
+            y -= 20
+
+        stream_data = "\n".join(escaped_ops).encode("latin-1")
+        objects = [
+            b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+            b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+            (
+                b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+            ),
+            (
+                f"4 0 obj << /Length {len(stream_data)} >>\nstream\n".encode("ascii")
+                + stream_data
+                + b"\nendstream\nendobj\n"
+            ),
+            b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+        ]
+
+        buffer = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for obj in objects:
+            offsets.append(len(buffer))
+            buffer.extend(obj)
+
+        xref_pos = len(buffer)
+        buffer.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("ascii"))
+        for off in offsets[1:]:
+            buffer.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+        buffer.extend(
+            f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+                "ascii"
+            )
+        )
+        return bytes(buffer)
+
+    def get_dashboard(
+        self,
+        organizacao_id: str,
+        data_inicio: str | None = None,
+        data_fim: str | None = None,
+    ) -> dict[str, object]:
+        """Devolve indicadores consolidados e estritamente anónimos da organização (BR-03)."""
+        org = self.conn.execute(
+            "SELECT id, nome FROM organizacoes WHERE id = ?",
+            (organizacao_id,),
+        ).fetchone()
+        if org is None:
+            raise ESGError("Organização cliente não encontrada.", status_code=404)
+
+        if data_inicio or data_fim:
+            start_ts = f"{data_inicio}T00:00:00" if data_inicio else "1970-01-01T00:00:00"
+            end_ts = f"{data_fim}T23:59:59.999999" if data_fim else "9999-12-31T23:59:59"
+            row = self.conn.execute(
+                """
+                SELECT
+                    COUNT(v.id) AS total_viagens,
+                    COALESCE(ROUND(SUM(v.distancia_km), 2), 0.0) AS total_km,
+                    COALESCE(ROUND(SUM(v.co2_poupado_kg), 2), 0.0) AS total_co2_poupado_kg
+                FROM viagens v
+                JOIN utilizadores u ON u.id = v.utilizador_id
+                WHERE u.organizacao_id = ?
+                  AND v.estado = 'Concluida'
+                  AND v.fim_ts >= ?
+                  AND v.fim_ts <= ?
+                """,
+                (organizacao_id, start_ts, end_ts),
+            ).fetchone()
+            total_viagens = int(row["total_viagens"])
+            total_km = float(row["total_km"])
+            total_co2 = float(row["total_co2_poupado_kg"])
+        else:
+            row = self.conn.execute(
+                """
+                SELECT total_viagens, total_km, total_co2_poupado_kg
+                FROM metricas_esg
+                WHERE organizacao_id = ?
+                """,
+                (organizacao_id,),
+            ).fetchone()
+            total_viagens = int(row["total_viagens"]) if row else 0
+            total_km = float(row["total_km"]) if row else 0.0
+            total_co2 = float(row["total_co2_poupado_kg"]) if row else 0.0
+
+        mensagem_sugestao = (
+            "Sem viagens registadas no período selecionado. Sugerimos alargar o intervalo de datas."
+            if total_viagens == 0
+            else None
+        )
+        return {
+            "organizacao_id": org["id"],
+            "organizacao_nome": org["nome"],
+            "periodo": {"data_inicio": data_inicio, "data_fim": data_fim},
+            "total_viagens": total_viagens,
+            "total_km": total_km,
+            "total_co2_poupado_kg": total_co2,
+            "mensagem_sugestao": mensagem_sugestao,
+        }
+
+    def export_report(
+        self,
+        organizacao_id: str,
+        formato: str = "pdf",
+        data_inicio: str | None = None,
+        data_fim: str | None = None,
+    ) -> tuple[bytes, str, str]:
+        """Gera relatório executivo anónimo em PDF ou CSV em < 5s (RNF-04)."""
+        summary = self.get_dashboard(organizacao_id, data_inicio, data_fim)
+        fmt = formato.strip().lower()
+        if fmt not in {"pdf", "csv"}:
+            raise ESGError("Formato de exportação inválido (use 'pdf' ou 'csv').", status_code=400)
+
+        if fmt == "csv":
+            csv_content = (
+                "organizacao_id,organizacao_nome,data_inicio,data_fim,"
+                "total_viagens,total_km,total_co2_poupado_kg\n"
+                f"{summary['organizacao_id']},{summary['organizacao_nome']},"
+                f"{data_inicio or ''},{data_fim or ''},"
+                f"{summary['total_viagens']},{summary['total_km']},"
+                f"{summary['total_co2_poupado_kg']}\n"
+            ).encode("utf-8")
+            return csv_content, "text/csv; charset=utf-8", "relatorio-esg.csv"
+
+        lines = [
+            "Uni-Bike - Relatorio Executivo ESG (Ambito 3)",
+            f"Organizacao: {summary['organizacao_nome']} ({summary['organizacao_id']})",
+            f"Periodo: {data_inicio or 'Global'} ate {data_fim or 'Atual'}",
+            f"Total de Viagens Realizadas: {summary['total_viagens']}",
+            f"Distancia Total Percorrida (km): {summary['total_km']}",
+            f"Emissoes CO2 Evitadas (kg): {summary['total_co2_poupado_kg']}",
+            "Nota RGPD: Dados estritamente agregados e anonimos.",
+        ]
+        pdf_bytes = self._build_minimal_pdf(lines)
+        return pdf_bytes, "application/pdf", "relatorio-esg.pdf"

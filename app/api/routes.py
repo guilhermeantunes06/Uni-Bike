@@ -1,23 +1,217 @@
 """Camada de interface de serviços (endpoints API REST)."""
 
+import os
 import sqlite3
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from pydantic import BaseModel
 
-from app.domain.services import SystemHealthService
-from app.infrastructure.database import get_db
+from app.domain.services import (
+    AuthError,
+    AuthService,
+    DomainError,
+    ESGService,
+    RideService,
+    SystemHealthService,
+    TelemetryService,
+)
+from app.infrastructure.database import get_db, reset_and_seed_db
 
-router = APIRouter(prefix="/api", tags=["Sistema & Frota"])
+router = APIRouter(prefix="/api")
 
 
-@router.get("/health")
+class SSOLoginRequest(BaseModel):
+    """Pedido de autenticação institucional via SSO (UC-07.S1)."""
+
+    email: str
+    password: str | None = None
+    provider: str = "google_workspace"
+
+
+class UnlockRideRequest(BaseModel):
+    """Pedido de desbloqueio de e-bike por código QR (UC-01.S1)."""
+
+    qr_code: str
+
+
+class LockRideRequest(BaseModel):
+    """Pedido de encerramento de viagem e bloqueio em doca oficial (UC-04.S1)."""
+
+    doca_destino_id: str
+    latitude: float
+    longitude: float
+
+
+class TelemetryIngestRequest(BaseModel):
+    """Pacote de telemetria emitido pelo módulo IoT da e-bike (UC-06.S1)."""
+
+    ebike_id: str
+    bateria_pct: int
+    latitude: float
+    longitude: float
+    timestamp: str | None = None
+
+
+def get_current_user(
+    authorization: str | None = Header(default=None),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Dependência de autenticação Bearer JWT para rotas protegidas."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Token Bearer em falta.")
+
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        return AuthService(conn).get_authenticated_user(token)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/health", tags=["system"])
 def health_check(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, object]:
     """Endpoint de saúde que atravessa API -> Domínio -> Persistência SQLite."""
-    service = SystemHealthService(conn)
-    return service.get_system_status()
+    return SystemHealthService(conn).get_system_status()
 
 
-@router.get("/ebikes")
+@router.post("/auth/sso/login", tags=["auth"])
+def sso_login(
+    payload: SSOLoginRequest, conn: sqlite3.Connection = Depends(get_db)
+) -> dict[str, object]:
+    """Valida a identidade institucional SSO e emite um token JWT de sessão (UC-07.S1)."""
+    try:
+        return AuthService(conn).login_with_sso(
+            payload.email, payload.provider, password=payload.password
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/auth/me", tags=["auth"])
+def get_me(current_user: dict[str, object] = Depends(get_current_user)) -> dict[str, object]:
+    """Devolve o perfil e estado do utilizador autenticado (UC-07.S1)."""
+    return current_user
+
+
+@router.get("/docas", tags=["docas"])
+def list_docas(conn: sqlite3.Connection = Depends(get_db)) -> list[dict[str, object]]:
+    """Lista todas as docas oficiais com disponibilidade de e-bikes."""
+    return RideService(conn).list_docas()
+
+
+@router.get("/ebikes", tags=["ebikes"])
 def list_bikes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict[str, object]]:
     """Lista todas as e-bikes registadas na frota."""
-    service = SystemHealthService(conn)
-    return service.list_bikes()
+    return SystemHealthService(conn).list_bikes()
+
+
+@router.post("/viagens/unlock", status_code=status.HTTP_201_CREATED, tags=["viagens"])
+def unlock_ride(
+    payload: UnlockRideRequest,
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Destranca uma e-bike por código QR e inicia viagem ativa (UC-01.S1)."""
+    try:
+        return RideService(conn).unlock_by_qr(str(current_user["id"]), payload.qr_code)
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/viagens/ativa", tags=["viagens"])
+def get_active_ride(
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Obtém os dados em tempo real da viagem em curso do utilizador autenticado (UC-04.S1)."""
+    try:
+        return RideService(conn).get_active_ride(str(current_user["id"]))
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post("/viagens/{id}/lock", tags=["viagens"])
+def lock_ride(
+    id: str,
+    payload: LockRideRequest,
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Valida geofence da doca oficial, bloqueia tranca e encerra a viagem (UC-04.S1)."""
+    try:
+        return RideService(conn).lock_and_end_ride(
+            str(current_user["id"]),
+            id,
+            payload.doca_destino_id,
+            payload.latitude,
+            payload.longitude,
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.post("/telemetria", tags=["telemetria"])
+def ingest_telemetry(
+    payload: TelemetryIngestRequest, conn: sqlite3.Connection = Depends(get_db)
+) -> dict[str, object]:
+    """Recebe pacotes de telemetria IoT e gera alertas de bateria < 15% (UC-06.S1)."""
+    try:
+        return TelemetryService(conn).ingest_telemetry(
+            payload.ebike_id,
+            payload.bateria_pct,
+            payload.latitude,
+            payload.longitude,
+            payload.timestamp,
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/telemetria/live", tags=["telemetria"])
+def get_live_telemetry(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, object]:
+    """Fornece posição, carga por cores e alertas da frota em tempo real (UC-06.S1)."""
+    return TelemetryService(conn).get_live_telemetry()
+
+
+@router.get("/esg/dashboard", tags=["esg"])
+def get_esg_dashboard(
+    organizacao_id: str,
+    data_inicio: str | None = None,
+    data_fim: str | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Consulta indicadores ESG consolidados e anónimos da organização (UC-08.S1)."""
+    try:
+        return ESGService(conn).get_dashboard(organizacao_id, data_inicio, data_fim)
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/esg/export", tags=["esg"])
+def export_esg_report(
+    organizacao_id: str,
+    formato: str = "pdf",
+    data_inicio: str | None = None,
+    data_fim: str | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    """Gera e transfere relatório executivo ESG em PDF ou CSV em < 5s (UC-08.S1)."""
+    try:
+        content, media_type, filename = ESGService(conn).export_report(
+            organizacao_id, formato, data_inicio, data_fim
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/test/reset", tags=["test-utils"])
+def reset_test_database(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, str]:
+    """Repõe a base de dados SQLite para o estado inicial antes dos testes Playwright (RT-01)."""
+    if os.environ.get("UNIBIKE_ENV") == "production":
+        raise HTTPException(status_code=403, detail="Indisponível em produção.")
+    reset_and_seed_db(conn)
+    return {"status": "reset"}

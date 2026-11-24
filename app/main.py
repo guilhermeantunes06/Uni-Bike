@@ -1,5 +1,6 @@
 """Ponto de entrada da aplicação FastAPI Uni-Bike."""
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,16 +9,19 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
-from app.infrastructure.database import init_db, seed_initial_data
+from app.infrastructure.database import init_db, reset_and_seed_db, seed_initial_data
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Inicializa a base de dados e os dados base ao arrancar a aplicação."""
+    """Inicializa a base de dados e repõe o estado inicial de demonstração ao arrancar."""
     init_db()
-    seed_initial_data()
+    if os.environ.get("UNIBIKE_ENV") != "production" and os.environ.get("UNIBIKE_AUTO_RESET", "1") == "1":
+        reset_and_seed_db()
+    else:
+        seed_initial_data()
     yield
 
 
