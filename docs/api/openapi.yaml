@@ -32,7 +32,13 @@ paths:
               properties:
                 email:
                   type: string
-                  example: aluno@ua.pt
+                  example: colaborador@velotech.pt
+                password:
+                  type: string
+                  example: demo123
+                provider:
+                  type: string
+                  example: google_workspace
       responses:
         '200':
           description: Autenticação bem-sucedida com token JWT
@@ -72,7 +78,7 @@ paths:
     post:
       summary: Destrancar e-bike por QR Code e iniciar viagem (UC-01.S1)
       description: >
-        Valida elegibilidade (BR-02), horário de funcionamento (BR-01), bateria > 20% (BR-05)
+        Valida elegibilidade via JWT (BR-02), horário de funcionamento (BR-01), bateria > 20% (BR-05)
         e ausência de viagem concorrente (BR-06), destranca a e-bike via adaptador IoT e inicia a viagem.
       tags:
         - viagens
@@ -82,12 +88,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [utilizador_id, qr_code]
+              required: [qr_code]
               properties:
-                utilizador_id:
-                  type: string
                 qr_code:
                   type: string
+                  example: QR-BIKE-001
       responses:
         '201':
           description: e-Bike destrancada e viagem iniciada

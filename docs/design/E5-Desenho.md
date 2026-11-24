@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Projeto:** | Uni-Bike |
 | **Grupo:** | César Carvalho [126418], Guilherme Antunes [125039], Leonardo Silva [124823] |
-| **Data/versão:** | 2026/11/18, v0.1 (Draft Lab 10 — alvo v1.0 em 2026/11/25) |
+| **Data/versão:** | 2026/11/25, v1.0 |
 | **Sumário:** | Este documento especifica a arquitetura técnica e o desenho do sistema **Uni-Bike**, uma plataforma B2B ciber-física de gestão de frotas de bicicletas elétricas. Concretiza os requisitos com impacto arquitetural, a organização modular em camadas, as decisões de arquitetura (ADR-001 — Python/FastAPI, SQLite e Web HTML/JS testável com Playwright), a integração com sistemas externos (SSO e módulos IoT) e o contrato da API REST para suporte aos *slices* do 1.º incremento. |
 
 ## Controlo de Versões
@@ -12,6 +12,7 @@
 | Data | Autor(es) | Descrição da alteração |
 | :--- | :--- | :--- |
 | 2026/11/18 | César Carvalho, Guilherme Antunes, Leonardo Silva | Versão inicial (v0.1): objetivos, RNF, vista lógica, ADR-001, alinhamento OpenSpec e API REST. |
+| 2026/11/23 | César Carvalho, Guilherme Antunes, Leonardo Silva | Versão v1.0: implementação e arquivo dos 5 slices do 1.º incremento, interface fiel aos mockups E3 e relato final de uso de IA. |
 
 ---
 
@@ -30,11 +31,14 @@ Os módulos de *frontend* integrarão com a lógica aplicacional (implementada e
 
 ### 1.2 Como é que utilizamos os recursos de AI
 
-* **Ferramentas e versão:** OpenSpec CLI `1.13.0` integrado com assistente de IA no fluxo *spec-driven* (`/opsx:propose`, `/opsx:update`, `/opsx:apply`, `/opsx:archive`).
-* **Artefactos apoiados por IA vs. equipa:**
-  * A escolha tecnológica (`ADR-001`), a definição dos módulos e o contrato de endpoints foram decididos pelo grupo tendo em conta o domínio da equipa em Python.
-  * O esqueleto inicial (`app/`, `tests/test_skeleton.py`), o contrato `docs/api/openapi.yaml` e a base deste documento `docs/design/E5-Desenho.md` foram estruturados com apoio do agente e revistos contra a `E4b-SRS v2.0`.
-  * *(A completar no fecho da Iteração 4 com o resumo da implementação, revisão `git diff` e verificação dos casos de teste `CT-nn.k` para os 5 slices).*
+* **Agente, modelo e OpenSpec:** Utilizou-se o agente **Antigravity (Google DeepMind)** com modelo **Gemini** integrado com o **OpenSpec CLI `1.13.0`** no ciclo *spec-driven* (`/opsx:update` → `/opsx:apply` → `/opsx:archive`).
+* **Divisão entre o trabalho do grupo e artefactos gerados:**
+  * **Decidido e definido pelo grupo:** A escolha da stack tecnológica (`ADR-001`), a organização em 4 camadas, os nomes das entidades/endpoints da Tabela 3, a empresa de demonstração (`VeloTech Solutions`, `Cais Norte` / `Cais Sul`), os mockups visuais (`assets/E3-Prototipo/MockUps_App/`) e as regras de negócio da `E4b-SRS`.
+  * **Gerado com apoio do agente:** Atualização dos `design.md` e `tasks.md` das 5 *changes*, contrato `docs/api/openapi.yaml`, código Python da API/domínio/persistência/simuladores (`app/`), interface web responsiva fiel aos mockups (`app/static/index.html`) e bateria de testes em `pytest` (`tests/`).
+* **Revisão e verificação rigorosa contra a SRS:**
+  * Todos os *commits* e alterações foram revistos no repositório garantindo conformidade estrita com os endpoints de `docs/api/openapi.yaml` e com os mockups da E3.
+  * Validou-se que cada *scenario* das 5 *specs* possui um teste automático dedicado cujo nome começa pelo ID da SRS (`test_ct_01_1_*`, `test_ct_04_1_*`, `test_ct_06_1_*`, `test_ct_06_3_*`, `test_ct_07_1_*`, `test_ct_07_2_*`, `test_ct_08_1_*`, `test_ct_08_2_*`), utilizando exatamente os critérios e valores esperados da SRS (ex.: bateria $>20\%$ e $<15\%$, raio de *geofence* de `15m`, timeout de telemetria $>2\text{h}$, latência $<3\text{s}$ e exportação PDF $<5\text{s}$, dados anónimos sem exposição de emails).
+  * Todas as 5 *changes* foram validadas (`openspec validate --all --strict`) e arquivadas para `openspec/specs/` após todos os testes passarem em `pytest`.
 
 ---
 
