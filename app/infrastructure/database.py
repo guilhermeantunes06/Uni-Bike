@@ -43,6 +43,8 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
                 nome TEXT NOT NULL,
                 organizacao_id TEXT NOT NULL,
                 ativo INTEGER NOT NULL DEFAULT 1,
+                password TEXT NOT NULL DEFAULT 'demo123',
+                role TEXT NOT NULL DEFAULT 'user',
                 FOREIGN KEY (organizacao_id) REFERENCES organizacoes(id)
             );
 
@@ -91,6 +93,27 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
                 total_co2_poupado_kg REAL NOT NULL DEFAULT 0.0,
                 FOREIGN KEY (organizacao_id) REFERENCES organizacoes(id)
             );
+
+            CREATE TABLE IF NOT EXISTS telemetria_logs (
+                id TEXT PRIMARY KEY,
+                ebike_id TEXT NOT NULL,
+                bateria_pct INTEGER NOT NULL,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                timestamp TEXT NOT NULL,
+                FOREIGN KEY (ebike_id) REFERENCES ebikes(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS alertas_manutencao (
+                id TEXT PRIMARY KEY,
+                ebike_id TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                severidade TEXT NOT NULL,
+                mensagem TEXT NOT NULL,
+                criado_em TEXT NOT NULL,
+                resolvido INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (ebike_id) REFERENCES ebikes(id)
+            );
             """
         )
         conn.commit()
@@ -100,7 +123,7 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
 
 
 def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
-    """Insere dados iniciais mínimos (organização, docas e e-bikes) de forma idempotente."""
+    """Insere dados iniciais mínimos (organizações, utilizadores, docas e e-bikes) de forma idempotente."""
     own_conn = conn is None
     if conn is None:
         conn = get_connection()
@@ -109,28 +132,94 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
         conn.execute(
             """
             INSERT OR IGNORE INTO organizacoes (id, nome, dominio_email, contrato_ativo)
-            VALUES ('ORG-UA', 'Universidade de Aveiro', 'ua.pt', 1);
+            VALUES ('ORG-VELOTECH', 'VeloTech Solutions', 'velotech.pt', 1);
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO organizacoes (id, nome, dominio_email, contrato_ativo)
+            VALUES ('ORG-INATIVA', 'InovaCorp Expirada', 'expirada.pt', 0);
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
+            VALUES ('USR-001', 'colaborador@velotech.pt', 'César Carvalho', 'ORG-VELOTECH', 1, 'demo123', 'user');
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
+            VALUES ('USR-ADMIN', 'admin@velotech.pt', 'Admin VeloTech', 'ORG-VELOTECH', 1, 'admin123', 'admin');
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
+            VALUES ('USR-002', 'suspenso@velotech.pt', 'Utilizador Suspenso', 'ORG-VELOTECH', 0, 'demo123', 'user');
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
+            VALUES ('USR-003', 'colab@expirada.pt', 'Colaborador Inativo', 'ORG-INATIVA', 1, 'demo123', 'user');
             """
         )
         conn.execute(
             """
             INSERT OR IGNORE INTO docas (id, nome, latitude, longitude, raio_geofence_m, capacidade)
-            VALUES ('DOCA-01', 'Reitoria UA', 40.6303, -8.6575, 15.0, 12);
+            VALUES ('DOCA-01', 'Cais Norte', 40.6303, -8.6575, 15.0, 12);
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO docas (id, nome, latitude, longitude, raio_geofence_m, capacidade)
+            VALUES ('DOCA-02', 'Cais Sul', 40.6332, -8.6594, 15.0, 23);
             """
         )
         conn.execute(
             """
             INSERT OR IGNORE INTO ebikes (id, qr_code, estado, bateria_pct, latitude, longitude, doca_id)
-            VALUES ('BIKE-001', 'QR-BIKE-001', 'Disponivel', 85, 40.6303, -8.6575, 'DOCA-01');
+            VALUES
+                ('BIKE-001', 'QR-BIKE-001', 'Disponivel', 85, 40.6303, -8.6575, 'DOCA-01'),
+                ('BIKE-002', 'QR-BIKE-002', 'Disponivel', 92, 40.6303, -8.6575, 'DOCA-01'),
+                ('BIKE-003', 'QR-BIKE-003', 'Disponivel', 74, 40.6332, -8.6594, 'DOCA-02'),
+                ('BIKE-004', 'QR-BIKE-004', 'Disponivel', 45, 40.6332, -8.6594, 'DOCA-02');
             """
         )
         conn.execute(
             """
             INSERT OR IGNORE INTO metricas_esg (organizacao_id, total_viagens, total_km, total_co2_poupado_kg)
-            VALUES ('ORG-UA', 0, 0.0, 0.0);
+            VALUES ('ORG-VELOTECH', 0, 0.0, 0.0);
             """
         )
         conn.commit()
+    finally:
+        if own_conn:
+            conn.close()
+
+
+def reset_and_seed_db(conn: sqlite3.Connection | None = None) -> None:
+    """Limpa todas as tabelas e repõe os dados iniciais determinísticos (RT-01)."""
+    own_conn = conn is None
+    if conn is None:
+        conn = get_connection()
+
+    try:
+        conn.executescript(
+            """
+            DELETE FROM alertas_manutencao;
+            DELETE FROM telemetria_logs;
+            DELETE FROM viagens;
+            DELETE FROM metricas_esg;
+            DELETE FROM ebikes;
+            DELETE FROM docas;
+            DELETE FROM utilizadores;
+            DELETE FROM organizacoes;
+            """
+        )
+        conn.commit()
+        seed_initial_data(conn)
     finally:
         if own_conn:
             conn.close()
