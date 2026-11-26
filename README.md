@@ -39,3 +39,7 @@ Aceder a `http://127.0.0.1:8000` (aplicação web) ou `http://127.0.0.1:8000/doc
 * **Jira (Scrum Board):** [Jira](https://uni-bike.atlassian.net/jira/software/projects/SCRUM/boards/1?filter=&groupBy=none&atlOrigin=eyJpIjoiZmRmMDEzMzQ2MzAyNDAwNzliYjJlMmRmZDdjNWI0NzUiLCJwIjoiaiJ9)
 * **Arquitetura e Desenho (E5):** [docs/design/E5-Desenho.md](docs/design/E5-Desenho.md) | [docs/adr/ADR-001-stack.md](docs/adr/ADR-001-stack.md) | [docs/api/openapi.yaml](docs/api/openapi.yaml)
 * **Documentação:** Pasta [assets](assets)
+
+## 📝 Notas da Entrega — Iteração 4 (pós-revisão Lab 11)
+* **Consolidação do `E5-Desenho.pdf`:** Após o *feedback* da revisão no Lab 11, os diagramas da Vista Lógica (`2.3`) e de Sequência (`2.4`) foram atualizados com os sistemas externos dependentes e com os blocos alternativos `alt` de falha IoT (*rollback*) e violação de regras de negócio.
+* **Histórico Git e Processo OpenSpec:** Optámos por preservar o histórico de *commits* já existente em `main` para não reescrever histórico (*force-push*) nem quebrar a rastreabilidade dos *hashes* já referenciados no Jira (`SCRUM-81` a `SCRUM-85`). A partir da **Iteração 5**, passaremos a adotar estritamente o fluxo recomendado de um *branch* dedicado por *slice* com execução sequencial das etapas `/opsx:explore` → `/opsx:update` → `/opsx:apply` → *merge* para `main` → `/opsx:archive`.
