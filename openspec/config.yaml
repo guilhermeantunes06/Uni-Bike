@@ -36,36 +36,36 @@ schema: spec-driven
 context: |
   O Uni-Bike é uma plataforma ciber-física integrada B2B para gestão partilhada de frotas de
   bicicletas elétricas (e-bikes) em campus universitários e parques tecnológicos.
-  Fonte de requisitos: E4b-SRS v2.0 (assets/E4b-SRS/E4b-SRS.pdf).
+  Fonte de requisitos: E4b-SRS atualizada (docs/srs/E4b-SRS.md) e pedidos de alteração (docs/cr/).
   
-  Arquitetura (E5-Desenho) e Decisões:
+  Arquitetura (E5-Desenho v1.1) e Decisões:
   - Arquitetura: docs/design/E5-Desenho.md. Módulos: UI Web (app/static), API REST (app/api), Lógica de Domínio (app/domain), Infraestrutura/Persistência e Simuladores (app/infrastructure).
-  - Decisões: docs/adr/ (ADR-001 stack: Python 3.14, FastAPI, SQLite, HTML/CSS/JS testável com Playwright, executor de testes pytest).
+  - Decisões: docs/adr/ (ADR-001 stack: Python 3.14, FastAPI, SQLite, HTML/CSS/JS; ADR-002 testes: Playwright API request + E2E browser com reset de BD via POST /api/test/reset).
   - Contrato da API: docs/api/openapi.yaml. Não criar endpoints fora do contrato.
-  - Integrações externas (IoT MQTT/tranca, SSO institucional OAuth2/OIDC) através de adaptadores, com simulador para o 1.º incremento.
-  - A aplicação web deve expor seletores estáveis (data-testid) para suportar testes com Playwright.
+  - Integrações externas (IoT MQTT/tranca, SSO institucional OAuth2/OIDC) através de adaptadores, com simulador para os primeiros incrementos.
+  - A aplicação web deve expor seletores estáveis (data-testid) para suportar testes E2E com Playwright.
   
   Entidades Principais do Domínio:
   - OrganizacaoCliente (B2B, campus ou empresa parceira contratante).
   - UtilizadorFinal (estudante/colaborador elegível com conta institucional).
   - EBike (unidade ciber-física com GPS, bateria e tranca inteligente).
   - Doca (estação física oficial georreferenciada para início e fim de viagens).
-  - Viagem (sessão de utilização entre docas com registo de telemetria e CO2 poupado).
+  - Viagem (sessão de utilização entre docas com registo de telemetria e CO2 poupado, limite máximo 90 min).
   - MetricasESG (indicadores consolidados de descarbonização e Âmbito 3).
-  - AlertaManutencao (ordens técnicas para bateria <15%, avarias ou abandono).
+  - AlertaManutencao (ordens técnicas para bateria <20%, excesso de duração >90 min, avarias ou abandono).
 
 rules:
   proposal:
-    - "Abordagem Model-First: O slice, os fluxos e o valor entregue devem ter origem estrita na SRS E4b-SRS v2.0."
-    - "Rastreabilidade: Identificar claramente o slice com o ID da SRS (ex.: UC-07.S1)."
+    - "Abordagem Model-First: O slice, os fluxos e o valor entregue devem ter origem estrita na SRS (docs/srs/E4b-SRS.md)."
+    - "Rastreabilidade: Identificar claramente o slice com o ID da SRS (ex.: UC-03.S1)."
+    - "Se a change implementa um CR, o Why remete para docs/cr/CR-nn.md, sem repetir a justificação."
   specs:
     - "Rastreabilidade de IDs: Usar obrigatoriamente os IDs da SRS nos requirements (UC-nn) e nos cenários (CT-nn.k)."
     - "Sintaxe Formal: Requisitos funcionais com a palavra-chave SHALL e cenários de teste com WHEN e THEN (estilo Gherkin)."
+    - "Para alterar um requirement existente, usar MODIFIED com o bloco completo (cabeçalho, texto e todos os scenarios); nunca ADDED com o mesmo nome."
     - "Origem na SRS: Não inventar requisitos ou cenários que não estejam descritos na SRS."
   design:
     - "Indicar os módulos afetados (E5 2.3: app/static, app/api, app/domain, app/infrastructure) e os endpoints afetados."
-    - "Referir os ADR aplicáveis (ex.: ADR-001); um desvio à arquitetura exige um ADR novo."
+    - "Referir os ADR aplicáveis (ex.: ADR-001, ADR-002); um desvio à arquitetura exige um ADR novo."
   tasks:
-    - "Incluir uma tarefa de teste automático por cada scenario definido nas specs."
-    - "O nome de cada teste começa pelo ID do caso de teste (ex.: test_ct_01_1_...)."
-    - "Os testes do slice passam antes do arquivo (/opsx:archive)."
+    - "Para cada scenario, um teste Playwright com o ID CT no título; os testes passam antes do arquivo."
