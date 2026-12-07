@@ -57,6 +57,9 @@ def decode_jwt_token(token: str) -> dict[str, Any]:
     if not hmac.compare_digest(expected_sig, provided_sig):
         raise ValueError("Assinatura do token JWT inválida.")
 
+    if not isinstance(payload, dict):
+        raise ValueError("Payload do token JWT inválido.")
+
     if int(payload.get("exp", 0)) < int(time.time()):
         raise ValueError("Token JWT expirado.")
 
