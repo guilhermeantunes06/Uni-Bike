@@ -35,11 +35,12 @@ class UnlockRideRequest(BaseModel):
 
 
 class LockRideRequest(BaseModel):
-    """Pedido de encerramento de viagem e bloqueio em doca oficial (UC-04.S1)."""
+    """Pedido de encerramento de viagem e bloqueio em doca oficial (UC-04.S1 / CR-01)."""
 
     doca_destino_id: str
     latitude: float
     longitude: float
+    duracao_simulada_min: int | None = None
 
 
 class TelemetryIngestRequest(BaseModel):
@@ -119,12 +120,15 @@ def unlock_ride(
 
 @router.get("/viagens/ativa", tags=["viagens"])
 def get_active_ride(
+    duracao_simulada_min: int | None = None,
     current_user: dict[str, object] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, object]:
-    """Obtém os dados em tempo real da viagem em curso do utilizador autenticado (UC-04.S1)."""
+    """Obtém os dados em tempo real da viagem em curso e valida limite de 90 min (BR-07, CR-01)."""
     try:
-        return RideService(conn).get_active_ride(str(current_user["id"]))
+        return RideService(conn).get_active_ride(
+            str(current_user["id"]), duracao_simulada_min=duracao_simulada_min
+        )
     except DomainError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -136,7 +140,7 @@ def lock_ride(
     current_user: dict[str, object] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, object]:
-    """Valida geofence da doca oficial, bloqueia tranca e encerra a viagem (UC-04.S1)."""
+    """Valida geofence da doca oficial, limite de 90 min (CR-01), bloqueia tranca e encerra a viagem."""
     try:
         return RideService(conn).lock_and_end_ride(
             str(current_user["id"]),
@@ -144,6 +148,7 @@ def lock_ride(
             payload.doca_destino_id,
             payload.latitude,
             payload.longitude,
+            duracao_simulada_min=payload.duracao_simulada_min,
         )
     except DomainError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
@@ -153,7 +158,7 @@ def lock_ride(
 def ingest_telemetry(
     payload: TelemetryIngestRequest, conn: sqlite3.Connection = Depends(get_db)
 ) -> dict[str, object]:
-    """Recebe pacotes de telemetria IoT e gera alertas de bateria < 15% (UC-06.S1)."""
+    """Recebe pacotes de telemetria IoT e gera alertas de bateria < 20% (UC-06.S1, CR-01)."""
     try:
         return TelemetryService(conn).ingest_telemetry(
             payload.ebike_id,
