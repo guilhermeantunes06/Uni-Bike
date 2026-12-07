@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Projeto:** | Uni-Bike |
 | **Grupo:** | César Carvalho [126418], Guilherme Antunes [125039], Leonardo Silva [124823] |
-| **Data/versão:** | 2026/11/25, v1.0 |
+| **Data/versão:** | 2026/12/06, v1.1 |
 | **Sumário:** | Este documento especifica a arquitetura técnica e o desenho do sistema **Uni-Bike**, uma plataforma B2B ciber-física de gestão de frotas de bicicletas elétricas. Concretiza os requisitos com impacto arquitetural, a organização modular em camadas, as decisões de arquitetura (ADR-001 — Python/FastAPI, SQLite e Web HTML/JS testável com Playwright), a integração com sistemas externos (SSO e módulos IoT) e o contrato da API REST para suporte aos *slices* do 1.º incremento. |
 
 ## Controlo de Versões
@@ -13,6 +13,7 @@
 | :--- | :--- | :--- |
 | 2026/11/18 | César Carvalho, Guilherme Antunes, Leonardo Silva | Versão inicial (v0.1): objetivos, RNF, vista lógica, ADR-001, alinhamento OpenSpec e API REST. |
 | 2026/11/23 | César Carvalho, Guilherme Antunes, Leonardo Silva | Versão v1.0: implementação e arquivo dos 5 slices do 1.º incremento, interface fiel aos mockups E3 e relato final de uso de IA. |
+| 2026/12/06 | César Carvalho, Guilherme Antunes, Leonardo Silva | Versão v1.1 (Iteração 5): inclusão do `ADR-002` (estratégia de testes em 3 níveis + CI), regras OpenSpec para `MODIFIED`/`CR-01` e novos endpoints do 2.º Épico (`EP-02`). |
 
 ---
 
@@ -151,7 +152,7 @@ Os registos completos de decisão encontram-se na pasta `docs/adr/`.
 | ADR | Decisão | Alternativas consideradas | Consequências |
 | :--- | :--- | :--- | :--- |
 | **[ADR-001](../adr/ADR-001-stack.md)** | **Backend:** Python 3.14 + FastAPI (Pydantic); **Frontend:** HTML5 / CSS3 / JavaScript com seletores `data-testid`; **Base de Dados:** SQLite; **Testes:** `pytest` (`TestClient`) + `playwright` (Python). | **Node.js/TypeScript (Express/React/Vitest):** descartado porque a equipa não domina TypeScript. **Java (Spring Boot):** descartado pela maior verbosidade e peso de configuração para o 1.º incremento. | Arranque rápido pela familiaridade com Python; geração nativa de especificação OpenAPI pelo FastAPI; base de dados em ficheiro único fácil de repor nos testes; testes unitários, de API e Playwright na mesma linguagem. |
-| **ADR-002** | *(Reservado para a Iteração 5 — Estratégia de teste: níveis, ferramentas e pipeline CI).* | — | — |
+| **[ADR-002](../adr/ADR-002-tests.md)** | Estratégia de verificação em **3 níveis** (Unitários `pytest`, Serviço/API em Playwright `request` e E2E de UI em Playwright `page` com `data-testid` e `/api/test/reset`) integrada no pipeline **GitHub Actions** (compile + ruff lint + mypy + OpenSpec + pytest). | Manter apenas `TestClient` sem browser (não valida UI real) ou suite Playwright em TypeScript separada (quebraria stack Python única definida no `ADR-001`). | Proteção automática contra regressões antes de cada *merge* no `main` e rastreabilidade `CT-nn.k -> Scenario -> Playwright -> CI`; ligeiro aumento do tempo de CI devido ao Chromium headless. |
 
 ### 2.6 Alinhamento com processo (OpenSpec)
 
@@ -193,12 +194,15 @@ Para isolar os clientes web da lógica de negócio e permitir futuras integraç�
 | `system` | `GET /api/health` | Verifica o estado operacional da API e a conectividade com a base de dados SQLite. |
 | `auth` | `POST /api/auth/sso/login` | Valida o token/credencial institucional SSO e emite o token de sessão JWT (`UC-07.S1`). |
 | `auth` | `GET /api/auth/me` | Devolve o perfil e estado da conta do utilizador autenticado. |
-| `docas` | `GET /api/docas` | Lista as docas oficiais com coordenadas GPS, capacidade e e-bikes disponíveis. |
+| `docas` | `GET /api/docas` | Lista as docas oficiais com coordenadas GPS, capacidade e e-bikes disponíveis; suporta pesquisa textual `?q=` (`UC-01.S1`, `UC-02.S1`). |
 | `ebikes` | `GET /api/ebikes` | Consulta a frota e o estado operacional/bateria de cada bicicleta (`UC-06.S1`). |
-| `viagens` | `POST /api/viagens/unlock` | Valida elegibilidade, horário (`BR-01`) e bateria ($> 20\%$, `BR-05`), destranca a e-bike e inicia a viagem (`UC-01.S1`). |
-| `viagens` | `GET /api/viagens/ativa` | Obtém os dados em tempo real da viagem em curso do utilizador autenticado. |
-| `viagens` | `POST /api/viagens/{id}/lock` | Valida o estacionamento na doca (*geofence*, `BR-04`), bloqueia a tranca e encerra a viagem (`UC-04.S1`). |
-| `telemetria` | `POST /api/telemetria` | Recebe pacotes de telemetria (GPS, % bateria) dos módulos IoT e gera alertas se a bateria $< 15\%$ (`UC-06.S1`). |
+| `reservas` | `POST /api/reservas` | Reserva uma e-bike disponível por 15 minutos (`UC-03.S1`, `BR-02`, `BR-05`). |
+| `reservas` | `GET /api/reservas/ativa` | Consulta a reserva ativa do utilizador autenticado e expira automaticamente reservas vencidas (`UC-03.S1`). |
+| `reservas` | `DELETE /api/reservas/{id}` | Cancela uma reserva ativa antes do prazo e repõe a e-bike como `Disponível` (`UC-03.S1`). |
+| `viagens` | `POST /api/viagens/unlock` | Valida elegibilidade, horário (`BR-01`) e bateria ($> 20\%$, `BR-05`), aceita QR ou código manual (`UC-01.S2`), sugere e-bike próxima em falha (`UC-01.S3`) e inicia viagem (`UC-01.S1`). |
+| `viagens` | `GET /api/viagens/ativa` | Obtém os dados em tempo real da viagem em curso e valida limite de `90 min` (`UC-04.S1`, `CR-01` / `BR-07`). |
+| `viagens` | `POST /api/viagens/{id}/lock` | Valida o estacionamento na doca (*geofence*, `BR-04`), aplica penalização em abandono fora de doca (`UC-04.S2`), valida limite de `90 min` (`CR-01`) e encerra a viagem (`UC-04.S1`). |
+| `telemetria` | `POST /api/telemetria` | Recebe pacotes de telemetria (GPS, % bateria) dos módulos IoT e gera alertas se a bateria $< 20\%$ (`UC-06.S1`, `CR-01` / `BR-05`). |
 | `telemetria` | `GET /api/telemetria/live` | Fornece os últimos registos de posição e carga da frota para a consola operacional (`UC-06.S1`). |
 | `esg` | `GET /api/esg/dashboard` | Calcula e devolve os indicadores agregados de km percorridos e $CO_2$ evitado por período (`UC-08.S1`). |
 | `esg` | `GET /api/esg/export` | Gera e transfere o relatório consolidado de sustentabilidade em formato PDF ou CSV (`UC-08.S1`). |
@@ -215,3 +219,9 @@ Para isolar os clientes web da lógica de negócio e permitir futuras integraç�
 | **UC-04.S1** (Encerrar viagem) | `GET /api/viagens/ativa`<br>`POST /api/viagens/{id}/lock` | UI Web (`app/static`); API Viagens (`app/api`); Domínio Alugueres & ESG (`app/domain`); Simulador IoT & SQLite (`app/infrastructure`) |
 | **UC-06.S1** (Telemetria da frota) | `POST /api/telemetria`<br>`GET /api/telemetria/live`<br>`GET /api/ebikes` | UI Consola (`app/static`); API Telemetria/Frota (`app/api`); Domínio Frota (`app/domain`); Simulador IoT & SQLite (`app/infrastructure`) |
 | **UC-08.S1** (Dashboard ESG) | `GET /api/esg/dashboard`<br>`GET /api/esg/export` | UI Portal ESG (`app/static`); API ESG (`app/api`); Domínio Métricas ESG (`app/domain`); SQLite (`app/infrastructure`) |
+| **CR-01** (Bateria `<20%` & Sessão `90 min`) | `POST /api/telemetria`<br>`GET /api/viagens/ativa`<br>`POST /api/viagens/{id}/lock` | UI Viajante/Consola (`app/static`); API Viagens/Telemetria (`app/api`); Domínio Alugueres & Frota (`app/domain`); SQLite (`app/infrastructure`) |
+| **UC-02.S1** (Mapa & Pesquisa Docas) | `GET /api/docas?q=...` | UI Mapa (`app/static`); API Docas (`app/api`); Domínio Alugueres (`app/domain`); SQLite (`app/infrastructure`) |
+| **UC-03.S1** (Reservar eBike 15 min) | `POST /api/reservas`<br>`GET /api/reservas/ativa`<br>`DELETE /api/reservas/{id}` | UI Mapa/Reserva (`app/static`); API Reservas (`app/api`); Domínio Alugueres (`app/domain`); SQLite (`app/infrastructure`) |
+| **UC-01.S2** (Desbloqueio Manual) | `POST /api/viagens/unlock` | UI Scanner/Manual (`app/static`); API Viagens (`app/api`); Domínio Alugueres (`app/domain`); Simulador IoT & SQLite (`app/infrastructure`) |
+| **UC-01.S3** (Exceções & Sugestão eBike) | `POST /api/viagens/unlock`<br>`GET /api/ebikes` | UI Scanner (`app/static`); API Viagens (`app/api`); Domínio Alugueres (`app/domain`); SQLite (`app/infrastructure`) |
+| **UC-04.S2** (Abandono Fora de Doca) | `POST /api/viagens/{id}/lock` | UI Viagem Ativa/Consola (`app/static`); API Viagens (`app/api`); Domínio Alugueres & Frota (`app/domain`); SQLite (`app/infrastructure`) |

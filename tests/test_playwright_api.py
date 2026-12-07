@@ -1,0 +1,204 @@
+"""Nível 2 (Pirâmide de Testes): Testes de Serviço/API com Playwright request fixture (1.º Incremento)."""
+
+from __future__ import annotations
+
+import time
+from datetime import UTC, datetime, timedelta
+
+from playwright.sync_api import APIRequestContext
+
+
+def _login_headers(api_request: APIRequestContext, email: str = "colaborador@velotech.pt", password: str = "demo123") -> dict[str, str]:
+    resp = api_request.post(
+        "/api/auth/sso/login",
+        data={"email": email, "password": password, "provider": "google_workspace"},
+    )
+    assert resp.status == 200
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_ct_07_1_playwright_api_sso_login_valido(api_request: APIRequestContext) -> None:
+    """CT-07.1 (API Playwright): Login SSO válido emite JWT e autentica /api/auth/me."""
+    resp = api_request.post(
+        "/api/auth/sso/login",
+        data={"email": "colaborador@velotech.pt", "password": "demo123", "provider": "google_workspace"},
+    )
+    assert resp.status == 200
+    body = resp.json()
+    assert body["token_type"] == "bearer"
+    assert body["user"]["estado"] == "Ativo"
+    assert body["user"]["organizacao_id"] == "ORG-VELOTECH"
+
+    me = api_request.get("/api/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status == 200
+    assert me.json()["email"] == "colaborador@velotech.pt"
+
+
+def test_ct_07_2_playwright_api_sso_rejeicao_suspenso_e_dominio(api_request: APIRequestContext) -> None:
+    """CT-07.2 (API Playwright): Perfil suspenso e domínio não autorizado são rejeitados com 403."""
+    suspended = api_request.post(
+        "/api/auth/sso/login",
+        data={"email": "suspenso@velotech.pt", "password": "demo123", "provider": "google_workspace"},
+    )
+    assert suspended.status == 403
+    assert "suspens" in suspended.json()["detail"].lower()
+
+    unauthorized = api_request.post(
+        "/api/auth/sso/login",
+        data={"email": "externo@gmail.com", "password": "demo123", "provider": "google_workspace"},
+    )
+    assert unauthorized.status == 403
+
+
+def test_ct_01_1_playwright_api_desbloqueio_qr_e_fronteiras(api_request: APIRequestContext) -> None:
+    """CT-01.1 (API Playwright): Desbloqueio QR <3s (RNF-01), rejeição viagem concorrente (BR-06) e bateria <=20% (BR-05)."""
+    headers = _login_headers(api_request)
+
+    # Colocar BIKE-004 em bateria crítica (20%) via telemetria para testar fronteira BR-05 (>20%)
+    low_tel = api_request.post(
+        "/api/telemetria",
+        data={"ebike_id": "BIKE-004", "bateria_pct": 20, "latitude": 40.6332, "longitude": -8.6594},
+    )
+    assert low_tel.status == 200
+    rejected_battery = api_request.post(
+        "/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-004"}
+    )
+    assert rejected_battery.status == 400
+    assert "20%" in rejected_battery.json()["detail"]
+
+    # Desbloqueio bem-sucedido de BIKE-001 (85% > 20%) em < 3s
+    t0 = time.perf_counter()
+    unlock = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-001"})
+    elapsed = time.perf_counter() - t0
+    assert unlock.status == 201
+    assert elapsed < 3.0
+    data = unlock.json()
+    assert data["cadeado_aberto"] is True
+    assert data["ebike_estado"] == "Em Viagem"
+    assert data["viagem"]["estado"] == "EmCurso"
+
+    # Rejeição de viagem concorrente (BR-06)
+    concurrent = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-002"})
+    assert concurrent.status == 400
+    assert "viagem ativa" in concurrent.json()["detail"].lower()
+
+
+def test_ct_04_1_playwright_api_encerrar_viagem_doca_e_geofence(api_request: APIRequestContext) -> None:
+    """CT-04.1 (API Playwright): Rejeição fora de geofence (BR-04) e encerramento em doca oficial com CO2 (BR-03)."""
+    headers = _login_headers(api_request)
+    unlock = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-001"})
+    assert unlock.status == 201
+    ride_id = unlock.json()["viagem"]["id"]
+
+    # Fora do geofence (>15m de DOCA-02)
+    outside = api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={"doca_destino_id": "DOCA-02", "latitude": 40.6400, "longitude": -8.6700},
+    )
+    assert outside.status == 400
+    assert "doca" in outside.json()["detail"].lower()
+
+    # Dentro do geofence de DOCA-02 (40.6332, -8.6594)
+    inside = api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={"doca_destino_id": "DOCA-02", "latitude": 40.6332, "longitude": -8.6594},
+    )
+    assert inside.status == 200
+    summary = inside.json()
+    assert summary["viagem"]["estado"] == "Concluida"
+    assert summary["ebike_estado"] == "Disponivel"
+    assert summary["distancia_km"] > 0
+    assert summary["co2_poupado_kg"] == round(summary["distancia_km"] * 0.14, 2)
+
+
+def test_ct_06_1_playwright_api_telemetria_tempo_real_cores(api_request: APIRequestContext) -> None:
+    """CT-06.1 (API Playwright): Telemetria em tempo real categoriza cores e gera alerta crítico."""
+    ingest = api_request.post(
+        "/api/telemetria",
+        data={"ebike_id": "BIKE-002", "bateria_pct": 12, "latitude": 40.6310, "longitude": -8.6580},
+    )
+    assert ingest.status == 200
+    assert ingest.json()["cor_bateria"] == "vermelho"
+    assert ingest.json()["alerta_bateria_critica"] is True
+
+    live = api_request.get("/api/telemetria/live")
+    assert live.status == 200
+    payload = live.json()
+    assert payload["refresh_interval_s"] <= 30
+    bikes = {b["id"]: b for b in payload["ebikes"]}
+    assert bikes["BIKE-001"]["cor_bateria"] == "verde"
+    assert bikes["BIKE-004"]["cor_bateria"] == "amarelo"
+    assert bikes["BIKE-002"]["cor_bateria"] == "vermelho"
+    assert any(a["ebike_id"] == "BIKE-002" and a["tipo"] == "BATERIA_CRITICA" for a in payload["alertas"])
+
+
+def test_ct_06_3_playwright_api_ebike_offline_apos_2h(api_request: APIRequestContext) -> None:
+    """CT-06.3 (API Playwright): e-Bike sem telemetria há >2h transita para 'Sem Sinal / Offline'."""
+    old_ts = (datetime.now(UTC) - timedelta(hours=2, minutes=15)).isoformat()
+    ingest = api_request.post(
+        "/api/telemetria",
+        data={
+            "ebike_id": "BIKE-003",
+            "bateria_pct": 65,
+            "latitude": 40.6332,
+            "longitude": -8.6594,
+            "timestamp": old_ts,
+        },
+    )
+    assert ingest.status == 200
+
+    live = api_request.get("/api/telemetria/live")
+    assert live.status == 200
+    bikes = {b["id"]: b for b in live.json()["ebikes"]}
+    assert bikes["BIKE-003"]["estado"] == "Sem Sinal / Offline"
+    assert any(
+        a["ebike_id"] == "BIKE-003" and a["tipo"] == "SEM_SINAL"
+        for a in live.json()["alertas"]
+    )
+
+
+def test_ct_08_1_playwright_api_esg_dashboard_e_export_pdf_csv(api_request: APIRequestContext) -> None:
+    """CT-08.1 (API Playwright): Exportação PDF e CSV em <5s (RNF-04) estritamente anónima (RGPD)."""
+    headers = _login_headers(api_request)
+    unlock = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-001"})
+    ride_id = unlock.json()["viagem"]["id"]
+    api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={"doca_destino_id": "DOCA-02", "latitude": 40.6332, "longitude": -8.6594},
+    )
+
+    dash = api_request.get("/api/esg/dashboard?organizacao_id=ORG-VELOTECH")
+    assert dash.status == 200
+    assert dash.json()["total_viagens"] == 1
+    assert dash.json()["total_co2_poupado_kg"] > 0
+
+    t0 = time.perf_counter()
+    pdf_resp = api_request.get("/api/esg/export?organizacao_id=ORG-VELOTECH&formato=pdf")
+    elapsed = time.perf_counter() - t0
+    assert pdf_resp.status == 200
+    assert elapsed < 5.0
+    pdf_bytes = pdf_resp.body()
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert b"colaborador@velotech.pt" not in pdf_bytes
+
+    csv_resp = api_request.get("/api/esg/export?organizacao_id=ORG-VELOTECH&formato=csv")
+    assert csv_resp.status == 200
+    assert "ORG-VELOTECH" in csv_resp.text()
+    assert "colaborador@velotech.pt" not in csv_resp.text()
+
+
+def test_ct_08_2_playwright_api_esg_intervalo_sem_viagens(api_request: APIRequestContext) -> None:
+    """CT-08.2 (API Playwright): Intervalo de datas sem viagens devolve zeros e mensagem de sugestão."""
+    resp = api_request.get(
+        "/api/esg/dashboard?organizacao_id=ORG-VELOTECH&data_inicio=2030-01-01&data_fim=2030-01-31"
+    )
+    assert resp.status == 200
+    body = resp.json()
+    assert body["total_viagens"] == 0
+    assert body["total_km"] == 0.0
+    assert body["total_co2_poupado_kg"] == 0.0
+    assert body["mensagem_sugestao"] is not None

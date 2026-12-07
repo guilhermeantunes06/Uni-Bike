@@ -4,8 +4,11 @@ import math
 import os
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
+
+from app.domain.security import create_jwt_token, decode_jwt_token
+from app.infrastructure.simulators import IoTLockSimulator, SSOSimulator
 
 CO2_KG_PER_KM = 0.14
 
@@ -21,9 +24,6 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
         + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
     )
     return 2 * radius_m * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-from app.domain.security import create_jwt_token, decode_jwt_token
-from app.infrastructure.simulators import IoTLockSimulator, SSOSimulator
 
 
 class DomainError(Exception):
@@ -289,7 +289,7 @@ class RideService:
             )
 
         viagem_id = f"VG-{uuid4().hex[:8].upper()}"
-        inicio_ts = datetime.now(timezone.utc).isoformat()
+        inicio_ts = datetime.now(UTC).isoformat()
 
         try:
             self.conn.execute("BEGIN IMMEDIATE")
@@ -417,7 +417,7 @@ class RideService:
         distancia_km = round(ride_meters / 1000.0, 2) if ride_meters >= 50 else 0.50
         co2_poupado_kg = round(distancia_km * CO2_KG_PER_KM, 2)
 
-        fim_dt = datetime.now(timezone.utc)
+        fim_dt = datetime.now(UTC)
         inicio_dt = datetime.fromisoformat(ride["inicio_ts"])
         duracao_seg = max(1, int((fim_dt - inicio_dt).total_seconds()))
         fim_ts = fim_dt.isoformat()
@@ -528,7 +528,7 @@ class TelemetryService:
         if bike is None:
             raise TelemetryError("e-Bike não encontrada.", status_code=404)
 
-        ts = timestamp or datetime.now(timezone.utc).isoformat()
+        ts = timestamp or datetime.now(UTC).isoformat()
         new_estado = "Disponivel" if bike["estado"] == "Sem Sinal / Offline" else bike["estado"]
 
         log_id = f"TEL-{uuid4().hex[:8].upper()}"
@@ -577,7 +577,7 @@ class TelemetryService:
 
     def check_heartbeats(self, reference_time: datetime | None = None) -> list[str]:
         """Sinaliza como 'Sem Sinal / Offline' e-bikes sem telemetria há mais de 2 horas."""
-        now = reference_time or datetime.now(timezone.utc)
+        now = reference_time or datetime.now(UTC)
         rows = self.conn.execute(
             "SELECT id, estado, ultimo_heartbeat FROM ebikes WHERE ultimo_heartbeat IS NOT NULL"
         ).fetchall()
@@ -586,7 +586,7 @@ class TelemetryService:
         for row in rows:
             last_hb = datetime.fromisoformat(row["ultimo_heartbeat"])
             if last_hb.tzinfo is None:
-                last_hb = last_hb.replace(tzinfo=timezone.utc)
+                last_hb = last_hb.replace(tzinfo=UTC)
             elapsed = (now - last_hb).total_seconds()
             if elapsed > self.HEARTBEAT_TIMEOUT_SECONDS and row["estado"] != "Sem Sinal / Offline":
                 self.conn.execute(
@@ -785,7 +785,7 @@ class ESGService:
                 f"{data_inicio or ''},{data_fim or ''},"
                 f"{summary['total_viagens']},{summary['total_km']},"
                 f"{summary['total_co2_poupado_kg']}\n"
-            ).encode("utf-8")
+            ).encode()
             return csv_content, "text/csv; charset=utf-8", "relatorio-esg.csv"
 
         lines = [

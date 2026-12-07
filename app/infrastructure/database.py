@@ -2,8 +2,8 @@
 
 import os
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent.parent / "unibike.db"
 

@@ -1,12 +1,11 @@
 """Testes automáticos de aceitação para UC-06.S1 (Telemetria e Baterias da Frota)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.services import TelemetryService
 from app.infrastructure.database import get_connection
 from app.main import app
 
@@ -80,7 +79,7 @@ def test_ct_06_1_atualizacao_telemetria_em_tempo_real(client: TestClient) -> Non
 
 def test_ct_06_3_detecao_ebike_sem_sinal_apos_2h(client: TestClient) -> None:
     """CT-06.3: e-Bike sem telemetria há >2h transita para 'Sem Sinal / Offline' e gera alerta."""
-    old_ts = (datetime.now(timezone.utc) - timedelta(hours=2, minutes=15)).isoformat()
+    old_ts = (datetime.now(UTC) - timedelta(hours=2, minutes=15)).isoformat()
     ingest = client.post(
         "/api/telemetria",
         json={
