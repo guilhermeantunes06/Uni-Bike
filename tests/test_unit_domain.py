@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.domain.security import create_jwt_token, decode_jwt_token
-from app.domain.services import CO2_KG_PER_KM, TelemetryService, haversine_meters
+from app.domain.services import CO2_KG_PER_KM, RideService, TelemetryService, haversine_meters
 from app.infrastructure.simulators import IoTLockSimulator, SSOSimulator
 
 
@@ -67,8 +67,27 @@ def test_unit_iot_and_sso_simulators() -> None:
 
 
 def test_unit_br_05_telemetry_battery_colors() -> None:
-    """Unitário BR-05: categorização de cores de bateria (verde >50, amarelo 20-50, vermelho <20)."""
+    """Unitário BR-05 [CR-01]: cores de bateria e limiar crítico atualizado para <20%."""
+    assert TelemetryService.CRITICAL_BATTERY_THRESHOLD_PCT == 20
     assert TelemetryService.classify_battery_color(51) == "verde"
     assert TelemetryService.classify_battery_color(50) == "amarelo"
     assert TelemetryService.classify_battery_color(20) == "amarelo"
     assert TelemetryService.classify_battery_color(19) == "vermelho"
+
+
+def test_unit_br_07_cr_01_session_duration_boundaries() -> None:
+    """Unitário BR-07 [CR-01]: limite contínuo de 90 minutos (fronteira 90 min vs 91/95 min)."""
+    assert RideService.MAX_CONTINUOUS_RIDE_MINUTES == 90
+
+    at_limit = RideService.evaluate_session_duration(90 * 60)
+    assert at_limit["duracao_min"] == 90
+    assert at_limit["limite_sessao_min"] == 90
+    assert at_limit["limite_sessao_excedido"] is False
+    assert at_limit["aviso_limite_sessao"] is None
+
+    over_limit = RideService.evaluate_session_duration(95 * 60)
+    assert over_limit["duracao_min"] == 95
+    assert over_limit["limite_sessao_excedido"] is True
+    assert isinstance(over_limit["aviso_limite_sessao"], str)
+    assert "90 min" in over_limit["aviso_limite_sessao"]
+    assert "BR-07" in over_limit["aviso_limite_sessao"]
