@@ -171,3 +171,23 @@ def test_ct_02_1_ct_02_2_playwright_e2e_mapa_gps_desativado_e_pesquisa(
     expect(page.get_by_test_id("dock-detail-panel")).to_be_visible()
     expect(page.get_by_test_id("dock-detail-panel")).to_contain_text("Cais Sul")
     expect(page.get_by_test_id("dock-bike-BIKE-003")).to_be_visible()
+
+
+def test_ct_01_2_playwright_e2e_desbloqueio_codigo_manual(
+    page: Page, reset_live_db: str
+) -> None:
+    """CT-01.2 (E2E UI): Fallback manual de código alfanumérico (MAN-001) inicia viagem ativa."""
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+
+    page.get_by_test_id("open-qr-btn").click()
+    page.get_by_test_id("toggle-manual-code-btn").click()
+    expect(page.get_by_test_id("manual-code-section")).to_be_visible()
+
+    page.get_by_test_id("manual-code-input").fill("MAN-001")
+    page.get_by_test_id("unlock-manual-btn").click()
+
+    expect(page.get_by_test_id("active-ride-panel")).to_be_visible()
+    expect(page.get_by_test_id("active-ride-bike")).to_have_text("BIKE-001")

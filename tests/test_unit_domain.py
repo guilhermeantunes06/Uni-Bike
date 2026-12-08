@@ -98,3 +98,9 @@ def test_unit_uc_02_s1_dock_free_slots_calculation() -> None:
     assert RideService.compute_free_slots(10, 2) == 8
     assert RideService.compute_free_slots(10, 10) == 0
     assert RideService.compute_free_slots(10, 12) == 0
+
+
+def test_unit_uc_01_s2_manual_code_normalization() -> None:
+    """Unitário UC-01.S2: normalização case-insensitive de código manual alfanumérico."""
+    assert RideService.normalize_manual_code("  man-001 ") == "MAN-001"
+    assert RideService.normalize_manual_code("MAN-002") == "MAN-002"

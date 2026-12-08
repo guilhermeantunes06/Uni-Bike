@@ -66,7 +66,7 @@ class SystemHealthService:
     def list_bikes(self) -> list[dict[str, object]]:
         """Devolve a lista de e-bikes persistidas na base de dados."""
         rows = self.conn.execute(
-            "SELECT id, qr_code, estado, bateria_pct, doca_id FROM ebikes ORDER BY id"
+            "SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id FROM ebikes ORDER BY id"
         ).fetchall()
         return [dict(row) for row in rows]
 
@@ -346,14 +346,25 @@ class RideService:
                 status_code=400,
             )
 
-    def unlock_by_qr(self, utilizador_id: str, qr_code: str) -> dict[str, object]:
-        """Valida regras de negócio e envia comando de desbloqueio IoT de forma atómica."""
+    @staticmethod
+    def normalize_manual_code(code: str) -> str:
+        """Normaliza um código alfanumérico manual removendo espaços e convertendo para maiúsculas."""
+        return code.strip().upper()
+
+    def unlock_by_qr(
+        self,
+        utilizador_id: str,
+        qr_code: str | None = None,
+        codigo_manual: str | None = None,
+    ) -> dict[str, object]:
+        """Valida regras de negócio e envia comando de desbloqueio IoT por QR ou código manual."""
         start = time.perf_counter()
         self._validate_operating_hours()
 
-        cleaned_qr = qr_code.strip()
-        if not cleaned_qr:
-            raise RideError("Código QR inválido ou vazio.", status_code=400)
+        cleaned_qr = qr_code.strip() if qr_code else ""
+        cleaned_manual = self.normalize_manual_code(codigo_manual) if codigo_manual else ""
+        if not cleaned_qr and not cleaned_manual:
+            raise RideError("Código QR ou código manual inválido ou vazio.", status_code=400)
 
         active_ride = self.conn.execute(
             "SELECT id FROM viagens WHERE utilizador_id = ? AND estado = 'EmCurso'",
@@ -365,16 +376,30 @@ class RideService:
                 status_code=400,
             )
 
-        ebike = self.conn.execute(
-            """
-            SELECT id, qr_code, estado, bateria_pct, doca_id
-            FROM ebikes
-            WHERE qr_code = ?
-            """,
-            (cleaned_qr,),
-        ).fetchone()
-        if ebike is None:
-            raise RideError("Código QR de e-bike não encontrado.", status_code=404)
+        if cleaned_manual:
+            metodo_desbloqueio = "codigo_manual"
+            ebike = self.conn.execute(
+                """
+                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id
+                FROM ebikes
+                WHERE UPPER(codigo_manual) = ?
+                """,
+                (cleaned_manual,),
+            ).fetchone()
+            if ebike is None:
+                raise RideError("Código manual de e-bike não encontrado.", status_code=404)
+        else:
+            metodo_desbloqueio = "qr_code"
+            ebike = self.conn.execute(
+                """
+                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id
+                FROM ebikes
+                WHERE qr_code = ?
+                """,
+                (cleaned_qr,),
+            ).fetchone()
+            if ebike is None:
+                raise RideError("Código QR de e-bike não encontrado.", status_code=404)
 
         if ebike["estado"] != "Disponivel" or ebike["doca_id"] is None:
             raise RideError(
@@ -428,6 +453,7 @@ class RideService:
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
         return {
             "cadeado_aberto": True,
+            "metodo_desbloqueio": metodo_desbloqueio,
             "elapsed_ms": elapsed_ms,
             "ebike_estado": "Em Viagem",
             "viagem": {

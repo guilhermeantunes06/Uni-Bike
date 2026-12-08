@@ -29,9 +29,10 @@ class SSOLoginRequest(BaseModel):
 
 
 class UnlockRideRequest(BaseModel):
-    """Pedido de desbloqueio de e-bike por código QR (UC-01.S1)."""
+    """Pedido de desbloqueio de e-bike por código QR ou código manual (UC-01.S1 / UC-01.S2)."""
 
-    qr_code: str
+    qr_code: str | None = None
+    codigo_manual: str | None = None
 
 
 class LockRideRequest(BaseModel):
@@ -113,9 +114,13 @@ def unlock_ride(
     current_user: dict[str, object] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> dict[str, object]:
-    """Destranca uma e-bike por código QR e inicia viagem ativa (UC-01.S1)."""
+    """Destranca uma e-bike por QR Code ou código manual e inicia viagem ativa (UC-01.S1/S2)."""
     try:
-        return RideService(conn).unlock_by_qr(str(current_user["id"]), payload.qr_code)
+        return RideService(conn).unlock_by_qr(
+            str(current_user["id"]),
+            qr_code=payload.qr_code,
+            codigo_manual=payload.codigo_manual,
+        )
     except DomainError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
