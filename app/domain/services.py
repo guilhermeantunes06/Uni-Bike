@@ -213,6 +213,7 @@ class RideService:
     """Serviço de gestão de docas e início de viagens por QR Code (UC-01.S1 / CR-01)."""
 
     MAX_CONTINUOUS_RIDE_MINUTES = 90  # BR-07 (CR-01)
+    OUT_OF_DOCK_PENALTY_EUR = 10.0  # BR-04 (UC-04.S2)
 
     def __init__(
         self,
@@ -221,6 +222,13 @@ class RideService:
     ) -> None:
         self.conn = conn
         self.iot_simulator = iot_simulator or IoTLockSimulator()
+
+    @staticmethod
+    def compute_out_of_dock_penalty(distance_m: float, radius_m: float, force: bool) -> float:
+        """Devolve a penalização (10,00 EUR) quando há encerramento forçado fora de geofence."""
+        if distance_m > radius_m and force:
+            return RideService.OUT_OF_DOCK_PENALTY_EUR
+        return 0.0
 
     @staticmethod
     def evaluate_session_duration(duracao_seg: int) -> dict[str, object]:
@@ -515,8 +523,9 @@ class RideService:
         latitude: float,
         longitude: float,
         duracao_simulada_min: int | None = None,
+        forcar_fora_doca: bool = False,
     ) -> dict[str, object]:
-        """Valida geofence da doca oficial (BR-04), limite 90 min (BR-07), bloqueia e-bike e calcula CO2."""
+        """Valida geofence (BR-04), limite 90 min (BR-07), trata abandono fora de doca (UC-04.S2) e calcula CO2."""
         start = time.perf_counter()
         ride = self.conn.execute(
             """
@@ -545,12 +554,30 @@ class RideService:
         dist_to_dock_m = haversine_meters(
             latitude, longitude, float(dest_dock["latitude"]), float(dest_dock["longitude"])
         )
-        if dist_to_dock_m > float(dest_dock["raio_geofence_m"]):
+        radius_m = float(dest_dock["raio_geofence_m"])
+        outside_geofence = dist_to_dock_m > radius_m
+        if outside_geofence and not forcar_fora_doca:
             raise RideError(
                 f"Bicicleta fora do raio de geofence da doca oficial ({dist_to_dock_m:.1f}m > "
                 f"{dest_dock['raio_geofence_m']}m) (BR-04).",
                 status_code=400,
             )
+
+        penalizacao_eur = self.compute_out_of_dock_penalty(
+            dist_to_dock_m, radius_m, forcar_fora_doca
+        )
+        abandono_fora_doca = outside_geofence and forcar_fora_doca
+        aviso_penalizacao = (
+            f"Abandono fora de doca oficial ({dist_to_dock_m:.1f}m > {radius_m}m): "
+            f"taxa de penalização de {penalizacao_eur:.2f} € aplicada e recolha urgente acionada (BR-04, UC-04.S2)."
+            if abandono_fora_doca
+            else None
+        )
+        viagem_estado = "ConcluidaForaDoca" if abandono_fora_doca else "Concluida"
+        ebike_estado = "Recolha Urgente" if abandono_fora_doca else "Disponivel"
+        final_doca_id = None if abandono_fora_doca else doca_destino_id
+        final_lat = latitude if abandono_fora_doca else float(dest_dock["latitude"])
+        final_lon = longitude if abandono_fora_doca else float(dest_dock["longitude"])
 
         origin_dock = self.conn.execute(
             "SELECT latitude, longitude FROM docas WHERE id = ?",
@@ -560,8 +587,8 @@ class RideService:
             haversine_meters(
                 float(origin_dock["latitude"]),
                 float(origin_dock["longitude"]),
-                float(dest_dock["latitude"]),
-                float(dest_dock["longitude"]),
+                final_lat,
+                final_lon,
             )
             if origin_dock
             else 0.0
@@ -591,22 +618,23 @@ class RideService:
             self.conn.execute(
                 """
                 UPDATE viagens
-                SET doca_destino_id = ?, estado = 'Concluida',
+                SET doca_destino_id = ?, estado = ?,
                     distancia_km = ?, co2_poupado_kg = ?, fim_ts = ?
                 WHERE id = ? AND estado = 'EmCurso'
                 """,
-                (doca_destino_id, distancia_km, co2_poupado_kg, fim_ts, viagem_id),
+                (final_doca_id, viagem_estado, distancia_km, co2_poupado_kg, fim_ts, viagem_id),
             )
             self.conn.execute(
                 """
                 UPDATE ebikes
-                SET estado = 'Disponivel', doca_id = ?, latitude = ?, longitude = ?, ultimo_heartbeat = ?
+                SET estado = ?, doca_id = ?, latitude = ?, longitude = ?, ultimo_heartbeat = ?
                 WHERE id = ?
                 """,
                 (
-                    doca_destino_id,
-                    float(dest_dock["latitude"]),
-                    float(dest_dock["longitude"]),
+                    ebike_estado,
+                    final_doca_id,
+                    final_lat,
+                    final_lon,
                     fim_ts,
                     ride["ebike_id"],
                 ),
@@ -622,6 +650,21 @@ class RideService:
                 """,
                 (ride["organizacao_id"], distancia_km, co2_poupado_kg),
             )
+            if abandono_fora_doca:
+                self.conn.execute(
+                    """
+                    INSERT INTO alertas_manutencao
+                        (id, ebike_id, tipo, severidade, mensagem, criado_em, resolvido)
+                    VALUES (?, ?, 'ABANDONO_FORA_DOCA', 'PRIORITARIA', ?, ?, 0)
+                    """,
+                    (
+                        f"ALT-{uuid4().hex[:8].upper()}",
+                        ride["ebike_id"],
+                        f"e-Bike {ride['ebike_id']} abandonada fora de doca oficial "
+                        f"({final_lat:.4f}, {final_lon:.4f}) — Recolha Urgente (BR-04, UC-04.S2).",
+                        fim_ts,
+                    ),
+                )
             if duration_info["limite_sessao_excedido"]:
                 dur_min = duration_info["duracao_min"]
                 self._ensure_overtime_alert(
@@ -639,8 +682,11 @@ class RideService:
         return {
             "cadeado_fechado": True,
             "elapsed_ms": elapsed_ms,
-            "ebike_estado": "Disponivel",
-            "doca_destino_nome": dest_dock["nome"],
+            "ebike_estado": ebike_estado,
+            "doca_destino_nome": None if abandono_fora_doca else dest_dock["nome"],
+            "abandono_fora_doca": abandono_fora_doca,
+            "penalizacao_eur": penalizacao_eur,
+            "aviso_penalizacao": aviso_penalizacao,
             "duracao_seg": duracao_seg,
             "duracao_min": duration_info["duracao_min"],
             "limite_sessao_min": duration_info["limite_sessao_min"],
@@ -652,8 +698,8 @@ class RideService:
                 "id": viagem_id,
                 "ebike_id": ride["ebike_id"],
                 "doca_origem_id": ride["doca_origem_id"],
-                "doca_destino_id": doca_destino_id,
-                "estado": "Concluida",
+                "doca_destino_id": final_doca_id,
+                "estado": viagem_estado,
                 "distancia_km": distancia_km,
                 "co2_poupado_kg": co2_poupado_kg,
                 "inicio_ts": ride["inicio_ts"],

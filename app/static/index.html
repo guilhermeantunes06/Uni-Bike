@@ -901,6 +901,12 @@
                                 Simular Sessão &gt; 90 min (Demo CR-01)
                             </button>
                             <div id="lock-error" class="alert-msg alert-error hidden" data-testid="lock-error"></div>
+                            <div id="force-lock-box" class="alert-msg alert-warn hidden" style="margin-top: 0.5rem;" data-testid="force-lock-box">
+                                <div style="margin-bottom: 0.45rem;">Fora de doca oficial (BR-04). Abandono fora de zona aplica taxa de penalização de <strong>10,00 €</strong>.</div>
+                                <button type="button" id="force-lock-penalty-btn" class="btn-dark" style="background: #b91c1c;" data-testid="force-lock-penalty-btn">
+                                    Encerrar fora de doca (Penalização 10,00 €)
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -929,6 +935,7 @@
                             <div class="summary-big" id="sum-co2" data-testid="summary-co2">0.00 kg CO₂</div>
                         </div>
                         <div id="summary-session-warning" class="alert-msg alert-warn hidden" data-testid="summary-session-warning"></div>
+                        <div id="summary-penalty-warning" class="alert-msg alert-error hidden" data-testid="summary-penalty-warning"></div>
                     </div>
                     <button type="button" id="back-to-map-btn" class="btn-primary" data-testid="back-to-map-btn">
                         Voltar ao Mapa
@@ -1286,6 +1293,7 @@
             document.getElementById('active-ride-bike').textContent = viagem.ebike_id;
             document.getElementById('active-ride-dock').textContent = viagem.doca_origem_id;
             showError('lock-error', '');
+            document.getElementById('force-lock-box').classList.add('hidden');
             const warnEl = document.getElementById('session-limit-warning');
             if (viagem.limite_sessao_excedido && viagem.aviso_limite_sessao) {
                 warnEl.textContent = viagem.aviso_limite_sessao;
@@ -1516,7 +1524,7 @@
             }
         });
 
-        document.getElementById('lock-btn').addEventListener('click', async () => {
+        async function executeLock(forcarForaDoca = false) {
             showError('lock-error', '');
             const token = getToken();
             const rideId = document.getElementById('active-ride-id').textContent;
@@ -1524,7 +1532,8 @@
             const payload = {
                 doca_destino_id: docaId,
                 latitude: parseFloat(latStr),
-                longitude: parseFloat(lonStr)
+                longitude: parseFloat(lonStr),
+                forcar_fora_doca: forcarForaDoca
             };
             if (simulatedOvertimeMin !== null) {
                 payload.duracao_simulada_min = simulatedOvertimeMin;
@@ -1539,8 +1548,12 @@
                 const data = await res.json();
                 if (!res.ok) {
                     showError('lock-error', data.detail || 'Erro ao encerrar viagem.');
+                    if (!forcarForaDoca && (data.detail || '').toLowerCase().includes('geofence')) {
+                        document.getElementById('force-lock-box').classList.remove('hidden');
+                    }
                     return;
                 }
+                document.getElementById('force-lock-box').classList.add('hidden');
                 if (rideTimerInterval) clearInterval(rideTimerInterval);
                 simulatedOvertimeMin = null;
                 document.getElementById('sum-dist').textContent = `${data.distancia_km} km`;
@@ -1554,6 +1567,14 @@
                     sumWarn.textContent = '';
                     sumWarn.classList.add('hidden');
                 }
+                const penWarn = document.getElementById('summary-penalty-warning');
+                if (data.abandono_fora_doca && data.aviso_penalizacao) {
+                    penWarn.textContent = data.aviso_penalizacao;
+                    penWarn.classList.remove('hidden');
+                } else {
+                    penWarn.textContent = '';
+                    penWarn.classList.add('hidden');
+                }
                 showMobileScreen('screen-summary');
                 await refreshHomeData();
                 await loadLiveTelemetry();
@@ -1561,6 +1582,13 @@
             } catch (_) {
                 showError('lock-error', 'Erro de comunicação com o servidor.');
             }
+        }
+
+        document.getElementById('lock-btn').addEventListener('click', () => executeLock(false));
+        document.getElementById('force-lock-penalty-btn').addEventListener('click', () => executeLock(true));
+        document.getElementById('lock-dock-select').addEventListener('change', () => {
+            document.getElementById('force-lock-box').classList.add('hidden');
+            showError('lock-error', '');
         });
 
         function showDockDetail(docaId) {
