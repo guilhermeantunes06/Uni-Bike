@@ -291,3 +291,26 @@ def test_ct_02_1_ct_02_2_playwright_api_mapa_docas_e_pesquisa_manual(
     empty = api_request.get("/api/docas?q=DocaInexistente")
     assert empty.status == 200
     assert empty.json() == []
+
+
+def test_ct_01_2_playwright_api_desbloqueio_codigo_manual(api_request: APIRequestContext) -> None:
+    """CT-01.2 (API Playwright): Desbloqueio alternativo via código manual (case-insensitive) e rejeição 404."""
+    headers = _login_headers(api_request)
+
+    # Código manual inexistente -> 404
+    not_found = api_request.post(
+        "/api/viagens/unlock", headers=headers, data={"codigo_manual": "MAN-999"}
+    )
+    assert not_found.status == 404
+
+    # Código manual válido em minúsculas ("man-001") -> 201 e abertura em <3s
+    ok = api_request.post(
+        "/api/viagens/unlock", headers=headers, data={"codigo_manual": " man-001 "}
+    )
+    assert ok.status == 201
+    body = ok.json()
+    assert body["cadeado_aberto"] is True
+    assert body["metodo_desbloqueio"] == "codigo_manual"
+    assert body["ebike_estado"] == "Em Viagem"
+    assert body["elapsed_ms"] < 3000
+    assert body["viagem"]["ebike_id"] == "BIKE-001"
