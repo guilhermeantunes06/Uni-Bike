@@ -191,3 +191,36 @@ def test_ct_01_2_playwright_e2e_desbloqueio_codigo_manual(
 
     expect(page.get_by_test_id("active-ride-panel")).to_be_visible()
     expect(page.get_by_test_id("active-ride-bike")).to_have_text("BIKE-001")
+
+
+def test_ct_04_2_playwright_e2e_abandono_fora_doca_penalizacao(
+    page: Page, api_request: APIRequestContext, reset_live_db: str
+) -> None:
+    """CT-04.2 (E2E UI): Recusa fora do cais exibe opção de penalização 10 EUR e regista recolha urgente."""
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+
+    page.get_by_test_id("open-qr-btn").click()
+    page.get_by_test_id("qr-code-input").fill("QR-BIKE-001")
+    page.get_by_test_id("unlock-btn").click()
+    expect(page.get_by_test_id("active-ride-panel")).to_be_visible()
+
+    # Selecionar opção "Fora do Cais" e tentar encerramento normal
+    page.get_by_test_id("lock-dock-select").select_option("DOCA-02|40.6400|-8.6700")
+    page.get_by_test_id("lock-btn").click()
+    expect(page.get_by_test_id("lock-error")).to_be_visible()
+    expect(page.get_by_test_id("force-lock-box")).to_be_visible()
+
+    # Confirmar encerramento forçado com penalização de 10,00 EUR
+    page.get_by_test_id("force-lock-penalty-btn").click()
+    expect(page.get_by_test_id("ride-summary-panel")).to_be_visible()
+    expect(page.get_by_test_id("summary-penalty-warning")).to_be_visible()
+    expect(page.get_by_test_id("summary-penalty-warning")).to_contain_text("10.00")
+
+    live = api_request.get("/api/telemetria/live")
+    assert any(
+        a["ebike_id"] == "BIKE-001" and a["tipo"] == "ABANDONO_FORA_DOCA"
+        for a in live.json()["alertas"]
+    )

@@ -104,3 +104,11 @@ def test_unit_uc_01_s2_manual_code_normalization() -> None:
     """Unitário UC-01.S2: normalização case-insensitive de código manual alfanumérico."""
     assert RideService.normalize_manual_code("  man-001 ") == "MAN-001"
     assert RideService.normalize_manual_code("MAN-002") == "MAN-002"
+
+
+def test_unit_uc_04_s2_out_of_dock_penalty() -> None:
+    """Unitário UC-04.S2: penalização de 10,00 EUR apenas em encerramento forçado fora de geofence."""
+    assert RideService.compute_out_of_dock_penalty(10.0, 15.0, force=False) == 0.0
+    assert RideService.compute_out_of_dock_penalty(10.0, 15.0, force=True) == 0.0
+    assert RideService.compute_out_of_dock_penalty(80.0, 15.0, force=False) == 0.0
+    assert RideService.compute_out_of_dock_penalty(80.0, 15.0, force=True) == 10.0

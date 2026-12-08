@@ -314,3 +314,48 @@ def test_ct_01_2_playwright_api_desbloqueio_codigo_manual(api_request: APIReques
     assert body["ebike_estado"] == "Em Viagem"
     assert body["elapsed_ms"] < 3000
     assert body["viagem"]["ebike_id"] == "BIKE-001"
+
+
+def test_ct_04_2_playwright_api_abandono_fora_doca_penalizacao(
+    api_request: APIRequestContext,
+) -> None:
+    """CT-04.2 (API Playwright): Recusa normal fora de geofence e encerramento forçado com penalização 10 EUR."""
+    headers = _login_headers(api_request)
+    unlock = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-001"})
+    assert unlock.status == 201
+    ride_id = unlock.json()["viagem"]["id"]
+
+    # 1. Tentativa normal fora de doca -> 400 (BR-04)
+    normal = api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={"doca_destino_id": "DOCA-02", "latitude": 40.6400, "longitude": -8.6700},
+    )
+    assert normal.status == 400
+    assert "geofence" in normal.json()["detail"].lower()
+
+    # 2. Encerramento forçado fora de doca -> penalização 10 EUR + Recolha Urgente + alerta ABANDONO_FORA_DOCA
+    forced = api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={
+            "doca_destino_id": "DOCA-02",
+            "latitude": 40.6400,
+            "longitude": -8.6700,
+            "forcar_fora_doca": True,
+        },
+    )
+    assert forced.status == 200
+    summary = forced.json()
+    assert summary["abandono_fora_doca"] is True
+    assert summary["penalizacao_eur"] == 10.0
+    assert summary["ebike_estado"] == "Recolha Urgente"
+    assert summary["viagem"]["estado"] == "ConcluidaForaDoca"
+    assert summary["viagem"]["doca_destino_id"] is None
+
+    live = api_request.get("/api/telemetria/live")
+    assert live.status == 200
+    assert any(
+        a["ebike_id"] == "BIKE-001" and a["tipo"] == "ABANDONO_FORA_DOCA"
+        for a in live.json()["alertas"]
+    )
