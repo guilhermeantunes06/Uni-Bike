@@ -36,12 +36,13 @@ class UnlockRideRequest(BaseModel):
 
 
 class LockRideRequest(BaseModel):
-    """Pedido de encerramento de viagem e bloqueio em doca oficial (UC-04.S1 / CR-01)."""
+    """Pedido de encerramento de viagem e bloqueio em doca oficial (UC-04.S1 / UC-04.S2 / CR-01)."""
 
     doca_destino_id: str
     latitude: float
     longitude: float
     duracao_simulada_min: int | None = None
+    forcar_fora_doca: bool = False
 
 
 class TelemetryIngestRequest(BaseModel):
@@ -156,6 +157,7 @@ def lock_ride(
             payload.latitude,
             payload.longitude,
             duracao_simulada_min=payload.duracao_simulada_min,
+            forcar_fora_doca=payload.forcar_fora_doca,
         )
     except DomainError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
