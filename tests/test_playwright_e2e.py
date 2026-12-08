@@ -139,3 +139,35 @@ def test_ct_08_1_ct_08_2_playwright_e2e_dashboard_esg_e_filtro_vazio(
     expect(page.get_by_test_id("esg-rides-total")).to_have_text("0")
     expect(page.get_by_test_id("esg-empty-msg")).to_be_visible()
     expect(page.get_by_test_id("esg-empty-msg")).to_contain_text("alargar")
+
+
+def test_ct_02_1_ct_02_2_playwright_e2e_mapa_gps_desativado_e_pesquisa(
+    page: Page, reset_live_db: str
+) -> None:
+    """CT-02.1 & CT-02.2 (E2E UI): Mapa com vagas livres, aviso GPS desativado e pesquisa manual por doca."""
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+    expect(page.get_by_test_id("home-map")).to_be_visible()
+
+    # CT-02.1: Ambas as docas visíveis com contagem de disponíveis e vagas livres
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_contain_text("2 disponíveis")
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_contain_text("vagas livres")
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-02")).to_be_visible()
+
+    # CT-02.2: Simular GPS desativado -> aviso visível -> pesquisar manualmente "Cais Sul"
+    page.get_by_test_id("toggle-gps-btn").click()
+    expect(page.get_by_test_id("gps-disabled-notice")).to_be_visible()
+    expect(page.get_by_test_id("gps-disabled-notice")).to_contain_text("GPS desativado")
+
+    page.get_by_test_id("dock-search-input").fill("Cais Sul")
+    page.get_by_test_id("dock-search-btn").click()
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-02")).to_be_visible()
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_have_count(0)
+
+    # Abrir detalhe da doca filtrada
+    page.get_by_test_id("mobile-doca-card-DOCA-02").click()
+    expect(page.get_by_test_id("dock-detail-panel")).to_be_visible()
+    expect(page.get_by_test_id("dock-detail-panel")).to_contain_text("Cais Sul")
+    expect(page.get_by_test_id("dock-bike-BIKE-003")).to_be_visible()

@@ -263,3 +263,31 @@ def test_ct_08_2_playwright_api_esg_intervalo_sem_viagens(api_request: APIReques
     assert body["total_km"] == 0.0
     assert body["total_co2_poupado_kg"] == 0.0
     assert body["mensagem_sugestao"] is not None
+
+
+def test_ct_02_1_ct_02_2_playwright_api_mapa_docas_e_pesquisa_manual(
+    api_request: APIRequestContext,
+) -> None:
+    """CT-02.1 & CT-02.2 (API Playwright): Listagem de docas com vagas livres/e-bikes e pesquisa manual q."""
+    # CT-02.1: Listagem completa de docas com disponibilidade (>20%) e vagas livres
+    all_resp = api_request.get("/api/docas")
+    assert all_resp.status == 200
+    docas = all_resp.json()
+    assert len(docas) >= 2
+    by_id = {d["id"]: d for d in docas}
+    assert by_id["DOCA-01"]["ebikes_disponiveis"] == 2
+    assert by_id["DOCA-01"]["vagas_livres"] == by_id["DOCA-01"]["capacidade"] - 2
+    assert len(by_id["DOCA-01"]["ebikes"]) == 2
+
+    # CT-02.2: Pesquisa manual por nome ("Cais Sul") e termo sem correspondência
+    filtered = api_request.get("/api/docas?q=Cais%20Sul")
+    assert filtered.status == 200
+    f_docas = filtered.json()
+    assert len(f_docas) == 1
+    assert f_docas[0]["id"] == "DOCA-02"
+    assert f_docas[0]["nome"] == "Cais Sul"
+    assert f_docas[0]["ebikes_disponiveis"] == 2
+
+    empty = api_request.get("/api/docas?q=DocaInexistente")
+    assert empty.status == 200
+    assert empty.json() == []

@@ -91,3 +91,10 @@ def test_unit_br_07_cr_01_session_duration_boundaries() -> None:
     assert isinstance(over_limit["aviso_limite_sessao"], str)
     assert "90 min" in over_limit["aviso_limite_sessao"]
     assert "BR-07" in over_limit["aviso_limite_sessao"]
+
+
+def test_unit_uc_02_s1_dock_free_slots_calculation() -> None:
+    """Unitário UC-02.S1: cálculo de vagas livres numa doca nunca fica negativo."""
+    assert RideService.compute_free_slots(10, 2) == 8
+    assert RideService.compute_free_slots(10, 10) == 0
+    assert RideService.compute_free_slots(10, 12) == 0
