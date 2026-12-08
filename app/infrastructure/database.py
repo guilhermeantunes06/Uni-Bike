@@ -60,6 +60,7 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
             CREATE TABLE IF NOT EXISTS ebikes (
                 id TEXT PRIMARY KEY,
                 qr_code TEXT NOT NULL UNIQUE,
+                codigo_manual TEXT UNIQUE,
                 estado TEXT NOT NULL DEFAULT 'Disponivel',
                 bateria_pct INTEGER NOT NULL DEFAULT 100,
                 latitude REAL,
@@ -116,6 +117,11 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
             );
             """
         )
+        ebike_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(ebikes)").fetchall()
+        }
+        if "codigo_manual" not in ebike_cols:
+            conn.execute("ALTER TABLE ebikes ADD COLUMN codigo_manual TEXT")
         conn.commit()
     finally:
         if own_conn:
@@ -179,20 +185,35 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
         )
         conn.execute(
             """
-            INSERT OR IGNORE INTO ebikes (id, qr_code, estado, bateria_pct, latitude, longitude, doca_id)
+            INSERT OR IGNORE INTO ebikes (id, qr_code, codigo_manual, estado, bateria_pct, latitude, longitude, doca_id)
             VALUES
-                ('BIKE-001', 'QR-BIKE-001', 'Disponivel', 85, 40.6303, -8.6575, 'DOCA-01'),
-                ('BIKE-002', 'QR-BIKE-002', 'Disponivel', 92, 40.6303, -8.6575, 'DOCA-01'),
-                ('BIKE-003', 'QR-BIKE-003', 'Disponivel', 74, 40.6332, -8.6594, 'DOCA-02'),
-                ('BIKE-004', 'QR-BIKE-004', 'Disponivel', 45, 40.6332, -8.6594, 'DOCA-02');
+                ('BIKE-001', 'QR-BIKE-001', 'MAN-001', 'Disponivel', 85, 40.6303, -8.6575, 'DOCA-01'),
+                ('BIKE-002', 'QR-BIKE-002', 'MAN-002', 'Disponivel', 92, 40.6303, -8.6575, 'DOCA-01'),
+                ('BIKE-003', 'QR-BIKE-003', 'MAN-003', 'Disponivel', 74, 40.6332, -8.6594, 'DOCA-02'),
+                ('BIKE-004', 'QR-BIKE-004', 'MAN-004', 'Disponivel', 45, 40.6332, -8.6594, 'DOCA-02');
             """
         )
+        for bike_id, man_code in [
+            ("BIKE-001", "MAN-001"),
+            ("BIKE-002", "MAN-002"),
+            ("BIKE-003", "MAN-003"),
+            ("BIKE-004", "MAN-004"),
+        ]:
+            conn.execute(
+                "UPDATE ebikes SET codigo_manual = ? WHERE id = ? AND codigo_manual IS NULL",
+                (man_code, bike_id),
+            )
         conn.execute(
             """
             INSERT OR IGNORE INTO metricas_esg (organizacao_id, total_viagens, total_km, total_co2_poupado_kg)
             VALUES ('ORG-VELOTECH', 0, 0.0, 0.0);
             """
         )
+        ebike_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(ebikes)").fetchall()
+        }
+        if "codigo_manual" not in ebike_cols:
+            conn.execute("ALTER TABLE ebikes ADD COLUMN codigo_manual TEXT")
         conn.commit()
     finally:
         if own_conn:
@@ -218,6 +239,11 @@ def reset_and_seed_db(conn: sqlite3.Connection | None = None) -> None:
             DELETE FROM organizacoes;
             """
         )
+        ebike_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(ebikes)").fetchall()
+        }
+        if "codigo_manual" not in ebike_cols:
+            conn.execute("ALTER TABLE ebikes ADD COLUMN codigo_manual TEXT")
         conn.commit()
         seed_initial_data(conn)
     finally:

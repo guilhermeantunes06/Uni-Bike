@@ -831,6 +831,20 @@
                             <button type="submit" id="unlock-btn" class="btn-primary" data-testid="unlock-btn">
                                 Destrancar e Iniciar Viagem
                             </button>
+                            <button type="button" id="toggle-manual-code-btn" class="btn-outline" style="margin-top: 0.55rem; font-size: 0.82rem;" data-testid="toggle-manual-code-btn">
+                                Inserir código manualmente
+                            </button>
+                            <div id="manual-code-section" class="hidden" style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slate-200);" data-testid="manual-code-section">
+                                <label for="manual-code-input">Código Alfanumérico do Quadro (UC-01.S2)</label>
+                                <input type="text" id="manual-code-input" class="mono" data-testid="manual-code-input" placeholder="Ex.: MAN-001" />
+                                <div class="quick-accounts" style="justify-content: flex-start; margin-bottom: 0.65rem;">
+                                    <button type="button" class="quick-chip" onclick="document.getElementById('manual-code-input').value='MAN-001'">MAN-001</button>
+                                    <button type="button" class="quick-chip" onclick="document.getElementById('manual-code-input').value='MAN-002'">MAN-002</button>
+                                </div>
+                                <button type="button" id="unlock-manual-btn" class="btn-dark" data-testid="unlock-manual-btn">
+                                    Destrancar com Código Manual
+                                </button>
+                            </div>
                             <div id="unlock-error" class="alert-msg alert-error hidden" data-testid="unlock-error"></div>
                         </form>
                         <button type="button" id="cancel-qr-btn" class="btn-outline" style="margin-top: 0.75rem;">
@@ -1435,20 +1449,26 @@
             });
         });
 
-        document.getElementById('unlock-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
+        document.getElementById('toggle-manual-code-btn').addEventListener('click', () => {
+            const sec = document.getElementById('manual-code-section');
+            sec.classList.toggle('hidden');
+            if (!sec.classList.contains('hidden')) {
+                document.getElementById('manual-code-input').focus();
+            }
+        });
+
+        async function submitUnlock(payload) {
             showError('unlock-error', '');
             const token = getToken();
             if (!token) {
                 showError('unlock-error', 'Autentique-se primeiro com conta institucional.');
                 return;
             }
-            const qrCode = document.getElementById('qr-code-input').value;
             try {
                 const res = await fetch('/api/viagens/unlock', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ qr_code: qrCode })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (!res.ok) {
@@ -1461,6 +1481,17 @@
             } catch (_) {
                 showError('unlock-error', 'Erro de comunicação com o servidor.');
             }
+        }
+
+        document.getElementById('unlock-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const qrCode = document.getElementById('qr-code-input').value;
+            await submitUnlock({ qr_code: qrCode });
+        });
+
+        document.getElementById('unlock-manual-btn').addEventListener('click', async () => {
+            const manualCode = document.getElementById('manual-code-input').value;
+            await submitUnlock({ codigo_manual: manualCode });
         });
 
         document.getElementById('simulate-overtime-btn').addEventListener('click', async () => {
