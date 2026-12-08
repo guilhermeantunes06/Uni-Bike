@@ -767,10 +767,19 @@
                                 <span>CO₂ evitado na empresa</span>
                                 <strong id="home-co2-total">0.00 kg CO₂</strong>
                             </div>
+                            <div style="display: flex; gap: 0.35rem; margin-top: 0.55rem;">
+                                <input type="text" id="dock-search-input" data-testid="dock-search-input" placeholder="Pesquisar doca (ex.: Cais Sul)..." style="margin-bottom: 0; padding: 0.45rem 0.6rem; font-size: 0.8rem;" />
+                                <button type="button" id="dock-search-btn" class="btn-dark" data-testid="dock-search-btn" style="width: auto; padding: 0.45rem 0.7rem; font-size: 0.78rem;">Procurar</button>
+                                <button type="button" id="toggle-gps-btn" class="btn-outline" data-testid="toggle-gps-btn" style="width: auto; padding: 0.45rem 0.55rem; font-size: 0.72rem;" title="Alternar estado GPS">GPS: ON</button>
+                            </div>
+                            <div id="gps-disabled-notice" class="alert-msg alert-warn hidden" style="margin-top: 0.45rem; font-size: 0.76rem; padding: 0.45rem 0.6rem;" data-testid="gps-disabled-notice">
+                                GPS desativado: ative os serviços de localização ou pesquise a doca manualmente acima.
+                            </div>
                         </div>
                     </div>
 
                     <div class="map-overlay-bottom">
+                        <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.55rem; font-size: 0.78rem;" data-testid="dock-detail-panel"></div>
                         <div class="dock-quick-strip" id="mobile-docas-cards">
                             <!-- Preenchido via /api/docas -->
                         </div>
@@ -1104,6 +1113,8 @@
         let currentUser = null;
         let rideTimerInterval = null;
         let simulatedOvertimeMin = null;
+        let gpsEnabled = true;
+        let currentDockQuery = '';
         let homeMapInstance = null;
         let homeMarkersLayer = null;
         let rideMapInstance = null;
@@ -1521,28 +1532,63 @@
             }
         });
 
-        async function refreshHomeData() {
-            const [docasRes, dashRes] = await Promise.all([
-                fetch('/api/docas'),
+        function showDockDetail(docaId) {
+            const doca = (window._latestDocas || []).find(d => d.id === docaId);
+            const panel = document.getElementById('dock-detail-panel');
+            if (!doca) {
+                panel.classList.add('hidden');
+                return;
+            }
+            const bikesHtml = (doca.ebikes || []).length
+                ? doca.ebikes.map(b => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:0.25rem 0; border-top:1px solid var(--slate-200);" data-testid="dock-bike-${b.id}">
+                        <span class="mono">${b.id} (${b.bateria_pct}%)</span>
+                        <span class="badge ${b.estado === 'Disponivel' && b.bateria_pct > 20 ? 'badge-verde' : 'badge-amarelo'}">${b.estado}</span>
+                    </div>
+                `).join('')
+                : '<div style="color: var(--slate-500); margin-top: 0.25rem;">Sem e-bikes estacionadas nesta doca.</div>';
+            panel.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                    <strong style="color: var(--brand-dark);">${doca.nome} (${doca.id})</strong>
+                    <button type="button" class="quick-chip" onclick="document.getElementById('dock-detail-panel').classList.add('hidden')">Fechar</button>
+                </div>
+                <div style="color: var(--slate-500); margin-bottom:0.35rem;">
+                    ${doca.ebikes_disponiveis} e-bikes disponíveis (&gt;20%) · ${doca.vagas_livres} vagas livres
+                </div>
+                ${bikesHtml}
+            `;
+            panel.classList.remove('hidden');
+        }
+
+        async function refreshHomeData(query = currentDockQuery) {
+            currentDockQuery = (query || '').trim();
+            const docasUrl = currentDockQuery ? `/api/docas?q=${encodeURIComponent(currentDockQuery)}` : '/api/docas';
+            const [docasRes, allDocasRes, dashRes] = await Promise.all([
+                fetch(docasUrl),
+                currentDockQuery ? fetch('/api/docas') : Promise.resolve(null),
                 fetch('/api/esg/dashboard?organizacao_id=ORG-VELOTECH')
             ]);
             if (docasRes.ok) {
                 const docas = await docasRes.json();
                 window._latestDocas = docas;
                 renderMapDockPins(docas);
-                document.getElementById('mobile-docas-cards').innerHTML = docas.map(d => `
-                    <div class="dock-pin-card" onclick="document.getElementById('open-qr-btn').click()">
-                        <strong style="color: var(--brand-dark); font-size: 0.85rem;">${d.nome}</strong>
-                        <div style="font-size: 0.75rem; color: var(--slate-500); margin-top: 0.15rem;">
-                            <span class="badge badge-verde">${d.ebikes_disponiveis} disponíveis</span>
+                document.getElementById('mobile-docas-cards').innerHTML = docas.length
+                    ? docas.map(d => `
+                        <div class="dock-pin-card" data-testid="mobile-doca-card-${d.id}" onclick="showDockDetail('${d.id}')">
+                            <strong style="color: var(--brand-dark); font-size: 0.85rem;">${d.nome}</strong>
+                            <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.15rem;">
+                                <span class="badge badge-verde">${d.ebikes_disponiveis} disponíveis</span>
+                                <span style="margin-left: 0.25rem;">${d.vagas_livres} vagas livres</span>
+                            </div>
                         </div>
-                    </div>
-                `).join('');
-                document.getElementById('docas-list').innerHTML = docas.map(d => `
+                    `).join('')
+                    : '<div class="dock-pin-card" style="grid-column: 1 / -1; text-align:center;" data-testid="dock-search-empty">Nenhuma doca encontrada.</div>';
+                const allDocas = allDocasRes && allDocasRes.ok ? await allDocasRes.json() : docas;
+                document.getElementById('docas-list').innerHTML = allDocas.map(d => `
                     <tr data-testid="doca-row-${d.id}">
                         <td class="mono">${d.id}</td>
                         <td>${d.nome}</td>
-                        <td>${d.capacidade} vagas</td>
+                        <td>${d.capacidade} vagas (${d.vagas_livres} livres)</td>
                         <td><span class="badge badge-verde">${d.ebikes_disponiveis}</span></td>
                     </tr>
                 `).join('');
@@ -1552,6 +1598,29 @@
                 document.getElementById('home-co2-total').textContent = `${dash.total_co2_poupado_kg} kg CO₂`;
             }
         }
+
+        document.getElementById('dock-search-btn').addEventListener('click', () => {
+            refreshHomeData(document.getElementById('dock-search-input').value);
+        });
+        document.getElementById('dock-search-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                refreshHomeData(e.target.value);
+            }
+        });
+        document.getElementById('toggle-gps-btn').addEventListener('click', () => {
+            gpsEnabled = !gpsEnabled;
+            const btn = document.getElementById('toggle-gps-btn');
+            const notice = document.getElementById('gps-disabled-notice');
+            if (gpsEnabled) {
+                btn.textContent = 'GPS: ON';
+                notice.classList.add('hidden');
+            } else {
+                btn.textContent = 'GPS: OFF';
+                notice.classList.remove('hidden');
+                document.getElementById('dock-search-input').focus();
+            }
+        });
 
         async function loadLiveTelemetry() {
             try {

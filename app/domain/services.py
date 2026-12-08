@@ -267,20 +267,73 @@ class RideService:
                 ),
             )
 
-    def list_docas(self) -> list[dict[str, object]]:
-        """Lista todas as docas oficiais com o número de e-bikes elegíveis disponíveis."""
-        rows = self.conn.execute(
+    @staticmethod
+    def compute_free_slots(capacidade: int, estacionadas: int) -> int:
+        """Calcula o número de vagas livres disponíveis numa doca (UC-02.S1)."""
+        return max(0, capacidade - estacionadas)
+
+    def list_docas(self, query: str | None = None) -> list[dict[str, object]]:
+        """Lista docas oficiais com filtro opcional q, vagas livres e e-bikes (UC-02.S1)."""
+        cleaned_query = query.strip().lower() if query else ""
+        if cleaned_query:
+            pattern = f"%{cleaned_query}%"
+            rows = self.conn.execute(
+                """
+                SELECT d.id, d.nome, d.latitude, d.longitude, d.raio_geofence_m, d.capacidade,
+                       COUNT(e.id) AS ebikes_estacionadas,
+                       COUNT(CASE WHEN e.estado = 'Disponivel' AND e.bateria_pct > 20 THEN 1 END)
+                           AS ebikes_disponiveis
+                FROM docas d
+                LEFT JOIN ebikes e ON e.doca_id = d.id
+                WHERE LOWER(d.nome) LIKE ? OR LOWER(d.id) LIKE ?
+                GROUP BY d.id
+                ORDER BY d.id
+                """,
+                (pattern, pattern),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                """
+                SELECT d.id, d.nome, d.latitude, d.longitude, d.raio_geofence_m, d.capacidade,
+                       COUNT(e.id) AS ebikes_estacionadas,
+                       COUNT(CASE WHEN e.estado = 'Disponivel' AND e.bateria_pct > 20 THEN 1 END)
+                           AS ebikes_disponiveis
+                FROM docas d
+                LEFT JOIN ebikes e ON e.doca_id = d.id
+                GROUP BY d.id
+                ORDER BY d.id
+                """
+            ).fetchall()
+
+        bike_rows = self.conn.execute(
             """
-            SELECT d.id, d.nome, d.latitude, d.longitude, d.raio_geofence_m, d.capacidade,
-                   COUNT(CASE WHEN e.estado = 'Disponivel' AND e.bateria_pct > 20 THEN 1 END)
-                       AS ebikes_disponiveis
-            FROM docas d
-            LEFT JOIN ebikes e ON e.doca_id = d.id
-            GROUP BY d.id
-            ORDER BY d.id
+            SELECT id, qr_code, estado, bateria_pct, doca_id
+            FROM ebikes
+            WHERE doca_id IS NOT NULL
+            ORDER BY id
             """
         ).fetchall()
-        return [dict(row) for row in rows]
+        bikes_by_dock: dict[str, list[dict[str, object]]] = {}
+        for brow in bike_rows:
+            d_id = str(brow["doca_id"])
+            bikes_by_dock.setdefault(d_id, []).append(
+                {
+                    "id": brow["id"],
+                    "qr_code": brow["qr_code"],
+                    "estado": brow["estado"],
+                    "bateria_pct": brow["bateria_pct"],
+                }
+            )
+
+        result: list[dict[str, object]] = []
+        for row in rows:
+            item = dict(row)
+            capacidade = int(row["capacidade"])
+            estacionadas = int(row["ebikes_estacionadas"])
+            item["vagas_livres"] = self.compute_free_slots(capacidade, estacionadas)
+            item["ebikes"] = bikes_by_dock.get(str(row["id"]), [])
+            result.append(item)
+        return result
 
     @staticmethod
     def _validate_operating_hours() -> None:
