@@ -94,9 +94,11 @@ def get_me(current_user: dict[str, object] = Depends(get_current_user)) -> dict[
 
 
 @router.get("/docas", tags=["docas"])
-def list_docas(conn: sqlite3.Connection = Depends(get_db)) -> list[dict[str, object]]:
-    """Lista todas as docas oficiais com disponibilidade de e-bikes."""
-    return RideService(conn).list_docas()
+def list_docas(
+    q: str | None = None, conn: sqlite3.Connection = Depends(get_db)
+) -> list[dict[str, object]]:
+    """Lista todas as docas oficiais com disponibilidade e pesquisa opcional (UC-02.S1)."""
+    return RideService(conn).list_docas(query=q)
 
 
 @router.get("/ebikes", tags=["ebikes"])
