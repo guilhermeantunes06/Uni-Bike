@@ -857,7 +857,9 @@
                             </div>
                             <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.45rem;">
                                 ID Viagem: <span class="mono" id="active-ride-id" data-testid="active-ride-id"></span>
+                                · Limite contínuo: <strong>90 min</strong> (BR-07)
                             </div>
+                            <div id="session-limit-warning" class="alert-msg alert-warn hidden" data-testid="session-limit-warning"></div>
                         </div>
                     </div>
 
@@ -871,6 +873,9 @@
                             </select>
                             <button type="button" id="lock-btn" class="btn-dark" data-testid="lock-btn">
                                 Finalizar e Trancar no Cais
+                            </button>
+                            <button type="button" id="simulate-overtime-btn" class="btn-outline" style="margin-top: 0.5rem; font-size: 0.78rem; padding: 0.5rem;" data-testid="simulate-overtime-btn">
+                                Simular Sessão &gt; 90 min (Demo CR-01)
                             </button>
                             <div id="lock-error" class="alert-msg alert-error hidden" data-testid="lock-error"></div>
                         </div>
@@ -900,6 +905,7 @@
                             <div style="font-size: 0.8rem; color: var(--brand-dark);">CO₂ evitado nesta viagem</div>
                             <div class="summary-big" id="sum-co2" data-testid="summary-co2">0.00 kg CO₂</div>
                         </div>
+                        <div id="summary-session-warning" class="alert-msg alert-warn hidden" data-testid="summary-session-warning"></div>
                     </div>
                     <button type="button" id="back-to-map-btn" class="btn-primary" data-testid="back-to-map-btn">
                         Voltar ao Mapa
@@ -1097,6 +1103,7 @@
     <script>
         let currentUser = null;
         let rideTimerInterval = null;
+        let simulatedOvertimeMin = null;
         let homeMapInstance = null;
         let homeMarkersLayer = null;
         let rideMapInstance = null;
@@ -1249,15 +1256,28 @@
         }
 
         function showActiveRideScreen(viagem) {
+            simulatedOvertimeMin = null;
             document.getElementById('active-ride-id').textContent = viagem.id;
             document.getElementById('active-ride-bike').textContent = viagem.ebike_id;
             document.getElementById('active-ride-dock').textContent = viagem.doca_origem_id;
             showError('lock-error', '');
+            const warnEl = document.getElementById('session-limit-warning');
+            if (viagem.limite_sessao_excedido && viagem.aviso_limite_sessao) {
+                warnEl.textContent = viagem.aviso_limite_sessao;
+                warnEl.classList.remove('hidden');
+            } else {
+                warnEl.textContent = '';
+                warnEl.classList.add('hidden');
+            }
             showMobileScreen('screen-ride');
 
             if (rideTimerInterval) clearInterval(rideTimerInterval);
             const startMs = Date.parse(viagem.inicio_ts) || Date.now();
             const tick = () => {
+                if (simulatedOvertimeMin !== null) {
+                    document.getElementById('ride-timer').textContent = `${simulatedOvertimeMin}:00`;
+                    return;
+                }
                 const diff = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
                 const mm = String(Math.floor(diff / 60)).padStart(2, '0');
                 const ss = String(diff % 60).padStart(2, '0');
@@ -1432,21 +1452,47 @@
             }
         });
 
+        document.getElementById('simulate-overtime-btn').addEventListener('click', async () => {
+            const token = getToken();
+            if (!token) return;
+            try {
+                const res = await fetch('/api/viagens/ativa?duracao_simulada_min=95', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                simulatedOvertimeMin = 95;
+                document.getElementById('ride-timer').textContent = '95:00';
+                const warnEl = document.getElementById('session-limit-warning');
+                if (data.limite_sessao_excedido && data.aviso_limite_sessao) {
+                    warnEl.textContent = data.aviso_limite_sessao;
+                    warnEl.classList.remove('hidden');
+                }
+                await loadLiveTelemetry();
+            } catch (_) {
+                showError('lock-error', 'Erro ao verificar limite de sessão.');
+            }
+        });
+
         document.getElementById('lock-btn').addEventListener('click', async () => {
             showError('lock-error', '');
             const token = getToken();
             const rideId = document.getElementById('active-ride-id').textContent;
             const [docaId, latStr, lonStr] = document.getElementById('lock-dock-select').value.split('|');
+            const payload = {
+                doca_destino_id: docaId,
+                latitude: parseFloat(latStr),
+                longitude: parseFloat(lonStr)
+            };
+            if (simulatedOvertimeMin !== null) {
+                payload.duracao_simulada_min = simulatedOvertimeMin;
+            }
 
             try {
                 const res = await fetch(`/api/viagens/${rideId}/lock`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({
-                        doca_destino_id: docaId,
-                        latitude: parseFloat(latStr),
-                        longitude: parseFloat(lonStr)
-                    })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (!res.ok) {
@@ -1454,9 +1500,18 @@
                     return;
                 }
                 if (rideTimerInterval) clearInterval(rideTimerInterval);
+                simulatedOvertimeMin = null;
                 document.getElementById('sum-dist').textContent = `${data.distancia_km} km`;
-                document.getElementById('sum-time').textContent = `${data.duracao_seg}s`;
+                document.getElementById('sum-time').textContent = data.duracao_min >= 1 ? `${data.duracao_min} min` : `${data.duracao_seg}s`;
                 document.getElementById('sum-co2').textContent = `${data.co2_poupado_kg} kg CO₂`;
+                const sumWarn = document.getElementById('summary-session-warning');
+                if (data.limite_sessao_excedido && data.aviso_limite_sessao) {
+                    sumWarn.textContent = data.aviso_limite_sessao;
+                    sumWarn.classList.remove('hidden');
+                } else {
+                    sumWarn.textContent = '';
+                    sumWarn.classList.add('hidden');
+                }
                 showMobileScreen('screen-summary');
                 await refreshHomeData();
                 await loadLiveTelemetry();

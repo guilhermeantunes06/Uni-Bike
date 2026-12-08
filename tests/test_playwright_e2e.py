@@ -53,14 +53,48 @@ def test_ct_01_1_ct_04_1_playwright_e2e_fluxo_completo_viagem_mobile(
     expect(page.get_by_test_id("summary-distance")).to_contain_text("km")
 
 
+def test_ct_04_3_playwright_e2e_limite_sessao_90_min_e_alerta_frota(
+    page: Page, api_request: APIRequestContext, reset_live_db: str
+) -> None:
+    """CT-04.3 [CR-01] (E2E UI): Sessão > 90 min exibe aviso ao utilizador e regista alerta na consola."""
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+
+    page.get_by_test_id("open-qr-btn").click()
+    page.get_by_test_id("qr-code-input").fill("QR-BIKE-001")
+    page.get_by_test_id("unlock-btn").click()
+    expect(page.get_by_test_id("active-ride-panel")).to_be_visible()
+
+    # Simular sessão contínua > 90 min (95 min)
+    page.get_by_test_id("simulate-overtime-btn").click()
+    expect(page.get_by_test_id("session-limit-warning")).to_be_visible()
+    expect(page.get_by_test_id("session-limit-warning")).to_contain_text("90 min")
+
+    # Encerrar viagem e confirmar aviso no resumo
+    page.get_by_test_id("lock-btn").click()
+    expect(page.get_by_test_id("ride-summary-panel")).to_be_visible()
+    expect(page.get_by_test_id("summary-session-warning")).to_be_visible()
+    expect(page.get_by_test_id("summary-session-warning")).to_contain_text("BR-07")
+
+    # Confirmar alerta operacional na consola de telemetria
+    live = api_request.get("/api/telemetria/live")
+    assert live.status == 200
+    assert any(
+        a["ebike_id"] == "BIKE-001" and a["tipo"] == "LIMITE_SESSAO_EXCEDIDO"
+        for a in live.json()["alertas"]
+    )
+
+
 def test_ct_06_1_playwright_e2e_consola_telemetria_frota_b2b(
     page: Page, api_request: APIRequestContext, reset_live_db: str
 ) -> None:
-    """CT-06.1 (E2E UI): Portal B2B Admin apresenta frota com cores de bateria e alertas críticos."""
-    # Ingerir bateria crítica via API para aparecer alerta na consola
+    """CT-06.1 [CR-01] (E2E UI): Portal B2B Admin exibe frota e alerta crítico para bateria < 20% (18%)."""
+    # Ingerir bateria crítica de 18% (< 20%, CR-01) via API
     tel_resp = api_request.post(
         "/api/telemetria",
-        data={"ebike_id": "BIKE-002", "bateria_pct": 12, "latitude": 40.6310, "longitude": -8.6580},
+        data={"ebike_id": "BIKE-002", "bateria_pct": 18, "latitude": 40.6310, "longitude": -8.6580},
     )
     assert tel_resp.status == 200
 
@@ -76,10 +110,10 @@ def test_ct_06_1_playwright_e2e_consola_telemetria_frota_b2b(
     # Mudar para aba Frota & Telemetria
     page.get_by_test_id("tab-fleet-btn").click()
     expect(page.get_by_test_id("telemetry-panel")).to_be_visible()
-    expect(page.get_by_test_id("bike-row-BIKE-002")).to_contain_text("12%")
+    expect(page.get_by_test_id("bike-row-BIKE-002")).to_contain_text("18%")
     expect(page.get_by_test_id("bike-row-BIKE-002")).to_contain_text("vermelho")
     expect(page.get_by_test_id("telemetry-alerts")).to_contain_text("Bateria crítica")
-    expect(page.get_by_test_id("telemetry-alerts")).to_contain_text("12%")
+    expect(page.get_by_test_id("telemetry-alerts")).to_contain_text("18% < 20%")
 
 
 def test_ct_08_1_ct_08_2_playwright_e2e_dashboard_esg_e_filtro_vazio(

@@ -114,11 +114,69 @@ def test_ct_04_1_playwright_api_encerrar_viagem_doca_e_geofence(api_request: API
     assert summary["co2_poupado_kg"] == round(summary["distancia_km"] * 0.14, 2)
 
 
+def test_ct_04_3_playwright_api_limite_sessao_90_min(api_request: APIRequestContext) -> None:
+    """CT-04.3 [CR-01] (API Playwright): Limite contínuo de 90 min (BR-07) gera aviso e alerta operacional."""
+    headers = _login_headers(api_request)
+    unlock = api_request.post("/api/viagens/unlock", headers=headers, data={"qr_code": "QR-BIKE-001"})
+    assert unlock.status == 201
+    ride_id = unlock.json()["viagem"]["id"]
+
+    # Fronteira exatamente nos 90 min -> ainda dentro do limite (BR-07)
+    ok_90 = api_request.get("/api/viagens/ativa?duracao_simulada_min=90", headers=headers)
+    assert ok_90.status == 200
+    assert ok_90.json()["limite_sessao_min"] == 90
+    assert ok_90.json()["limite_sessao_excedido"] is False
+    assert ok_90.json()["aviso_limite_sessao"] is None
+
+    # Excesso > 90 min (95 min) -> aviso ao utilizador + alerta operacional na frota
+    over_95 = api_request.get("/api/viagens/ativa?duracao_simulada_min=95", headers=headers)
+    assert over_95.status == 200
+    assert over_95.json()["duracao_min"] == 95
+    assert over_95.json()["limite_sessao_excedido"] is True
+    assert "90 min" in over_95.json()["aviso_limite_sessao"]
+
+    # Encerramento com 95 min mantém o aviso sem duplicar o alerta operacional
+    lock_resp = api_request.post(
+        f"/api/viagens/{ride_id}/lock",
+        headers=headers,
+        data={
+            "doca_destino_id": "DOCA-02",
+            "latitude": 40.6332,
+            "longitude": -8.6594,
+            "duracao_simulada_min": 95,
+        },
+    )
+    assert lock_resp.status == 200
+    summary = lock_resp.json()
+    assert summary["limite_sessao_excedido"] is True
+    assert summary["duracao_min"] == 95
+    assert "90 min" in summary["aviso_limite_sessao"]
+
+    live = api_request.get("/api/telemetria/live")
+    assert live.status == 200
+    overtime_alerts = [
+        a
+        for a in live.json()["alertas"]
+        if a["ebike_id"] == "BIKE-001" and a["tipo"] == "LIMITE_SESSAO_EXCEDIDO"
+    ]
+    assert len(overtime_alerts) == 1
+
+
 def test_ct_06_1_playwright_api_telemetria_tempo_real_cores(api_request: APIRequestContext) -> None:
-    """CT-06.1 (API Playwright): Telemetria em tempo real categoriza cores e gera alerta crítico."""
+    """CT-06.1 [CR-01] (API Playwright): Telemetria categoriza cores e dispara alerta crítico para < 20%."""
+    # Fronteira 20% -> amarelo, sem alerta crítico
+    boundary_ok = api_request.post(
+        "/api/telemetria",
+        data={"ebike_id": "BIKE-004", "bateria_pct": 20, "latitude": 40.6332, "longitude": -8.6594},
+    )
+    assert boundary_ok.status == 200
+    assert boundary_ok.json()["cor_bateria"] == "amarelo"
+    assert boundary_ok.json()["alerta_bateria_critica"] is False
+
+    # 18% (< 20%, CR-01) -> vermelho e dispara alerta automático de recolha
     ingest = api_request.post(
         "/api/telemetria",
-        data={"ebike_id": "BIKE-002", "bateria_pct": 12, "latitude": 40.6310, "longitude": -8.6580},
+        data={"ebike_id": "BIKE-002", "bateria_pct": 18, "latitude": 40.6310, "longitude": -8.6580},
     )
     assert ingest.status == 200
     assert ingest.json()["cor_bateria"] == "vermelho"
@@ -132,7 +190,10 @@ def test_ct_06_1_playwright_api_telemetria_tempo_real_cores(api_request: APIRequ
     assert bikes["BIKE-001"]["cor_bateria"] == "verde"
     assert bikes["BIKE-004"]["cor_bateria"] == "amarelo"
     assert bikes["BIKE-002"]["cor_bateria"] == "vermelho"
-    assert any(a["ebike_id"] == "BIKE-002" and a["tipo"] == "BATERIA_CRITICA" for a in payload["alertas"])
+    assert any(
+        a["ebike_id"] == "BIKE-002" and a["tipo"] == "BATERIA_CRITICA" and "< 20%" in a["mensagem"]
+        for a in payload["alertas"]
+    )
 
 
 def test_ct_06_3_playwright_api_ebike_offline_apos_2h(api_request: APIRequestContext) -> None:

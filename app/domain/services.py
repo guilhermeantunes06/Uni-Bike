@@ -210,7 +210,9 @@ class AuthService:
 
 
 class RideService:
-    """Serviço de gestão de docas e início de viagens por QR Code (UC-01.S1)."""
+    """Serviço de gestão de docas e início de viagens por QR Code (UC-01.S1 / CR-01)."""
+
+    MAX_CONTINUOUS_RIDE_MINUTES = 90  # BR-07 (CR-01)
 
     def __init__(
         self,
@@ -219,6 +221,51 @@ class RideService:
     ) -> None:
         self.conn = conn
         self.iot_simulator = iot_simulator or IoTLockSimulator()
+
+    @staticmethod
+    def evaluate_session_duration(duracao_seg: int) -> dict[str, object]:
+        """Avalia a duração acumulada da sessão face ao limite de 90 min (BR-07, CR-01)."""
+        duracao_min = max(0, int(duracao_seg // 60))
+        excedido = duracao_seg > RideService.MAX_CONTINUOUS_RIDE_MINUTES * 60
+        aviso = (
+            f"Limite máximo de sessão contínua excedido ({duracao_min} min > "
+            f"{RideService.MAX_CONTINUOUS_RIDE_MINUTES} min) — devolva a e-bike numa doca oficial (BR-07, CR-01)."
+            if excedido
+            else None
+        )
+        return {
+            "duracao_min": duracao_min,
+            "limite_sessao_min": RideService.MAX_CONTINUOUS_RIDE_MINUTES,
+            "limite_sessao_excedido": excedido,
+            "aviso_limite_sessao": aviso,
+        }
+
+    def _ensure_overtime_alert(
+        self, ebike_id: str, viagem_id: str, duracao_min: int, ts: str
+    ) -> None:
+        """Regista alerta operacional de excesso de duração sem duplicar para a mesma e-bike."""
+        existing = self.conn.execute(
+            """
+            SELECT 1 FROM alertas_manutencao
+            WHERE ebike_id = ? AND tipo = 'LIMITE_SESSAO_EXCEDIDO' AND resolvido = 0
+            """,
+            (ebike_id,),
+        ).fetchone()
+        if existing is None:
+            self.conn.execute(
+                """
+                INSERT INTO alertas_manutencao
+                    (id, ebike_id, tipo, severidade, mensagem, criado_em, resolvido)
+                VALUES (?, ?, 'LIMITE_SESSAO_EXCEDIDO', 'ALTA', ?, ?, 0)
+                """,
+                (
+                    f"ALT-{uuid4().hex[:8].upper()}",
+                    ebike_id,
+                    f"Viagem {viagem_id} ({ebike_id}) excedeu limite contínuo de "
+                    f"{self.MAX_CONTINUOUS_RIDE_MINUTES} min ({duracao_min} min) (BR-07, CR-01).",
+                    ts,
+                ),
+            )
 
     def list_docas(self) -> list[dict[str, object]]:
         """Lista todas as docas oficiais com o número de e-bikes elegíveis disponíveis."""
@@ -340,8 +387,10 @@ class RideService:
             },
         }
 
-    def get_active_ride(self, utilizador_id: str) -> dict[str, object]:
-        """Devolve os detalhes da viagem ativa em curso do utilizador."""
+    def get_active_ride(
+        self, utilizador_id: str, duracao_simulada_min: int | None = None
+    ) -> dict[str, object]:
+        """Devolve os detalhes da viagem ativa em curso do utilizador com estado BR-07 (CR-01)."""
         row = self.conn.execute(
             """
             SELECT v.id, v.utilizador_id, v.ebike_id, v.doca_origem_id, v.estado, v.inicio_ts,
@@ -354,7 +403,30 @@ class RideService:
         ).fetchone()
         if row is None:
             raise RideError("Utilizador sem viagem ativa no momento.", status_code=404)
-        return dict(row)
+
+        now = datetime.now(UTC)
+        if duracao_simulada_min is not None and os.environ.get("UNIBIKE_ENV") != "production":
+            duracao_seg = max(0, duracao_simulada_min * 60)
+        else:
+            inicio_dt = datetime.fromisoformat(row["inicio_ts"])
+            if inicio_dt.tzinfo is None:
+                inicio_dt = inicio_dt.replace(tzinfo=UTC)
+            duracao_seg = max(0, int((now - inicio_dt).total_seconds()))
+
+        duration_info = self.evaluate_session_duration(duracao_seg)
+        if duration_info["limite_sessao_excedido"]:
+            dur_min = duration_info["duracao_min"]
+            self._ensure_overtime_alert(
+                str(row["ebike_id"]),
+                str(row["id"]),
+                int(dur_min) if isinstance(dur_min, int) else 0,
+                now.isoformat(),
+            )
+            self.conn.commit()
+
+        result = dict(row)
+        result.update(duration_info)
+        return result
 
     def lock_and_end_ride(
         self,
@@ -363,8 +435,9 @@ class RideService:
         doca_destino_id: str,
         latitude: float,
         longitude: float,
+        duracao_simulada_min: int | None = None,
     ) -> dict[str, object]:
-        """Valida geofence da doca oficial (BR-04), bloqueia e-bike e calcula CO2 (BR-03)."""
+        """Valida geofence da doca oficial (BR-04), limite 90 min (BR-07), bloqueia e-bike e calcula CO2."""
         start = time.perf_counter()
         ride = self.conn.execute(
             """
@@ -418,9 +491,15 @@ class RideService:
         co2_poupado_kg = round(distancia_km * CO2_KG_PER_KM, 2)
 
         fim_dt = datetime.now(UTC)
-        inicio_dt = datetime.fromisoformat(ride["inicio_ts"])
-        duracao_seg = max(1, int((fim_dt - inicio_dt).total_seconds()))
+        if duracao_simulada_min is not None and os.environ.get("UNIBIKE_ENV") != "production":
+            duracao_seg = max(1, duracao_simulada_min * 60)
+        else:
+            inicio_dt = datetime.fromisoformat(ride["inicio_ts"])
+            if inicio_dt.tzinfo is None:
+                inicio_dt = inicio_dt.replace(tzinfo=UTC)
+            duracao_seg = max(1, int((fim_dt - inicio_dt).total_seconds()))
         fim_ts = fim_dt.isoformat()
+        duration_info = self.evaluate_session_duration(duracao_seg)
 
         try:
             self.conn.execute("BEGIN IMMEDIATE")
@@ -464,6 +543,14 @@ class RideService:
                 """,
                 (ride["organizacao_id"], distancia_km, co2_poupado_kg),
             )
+            if duration_info["limite_sessao_excedido"]:
+                dur_min = duration_info["duracao_min"]
+                self._ensure_overtime_alert(
+                    str(ride["ebike_id"]),
+                    viagem_id,
+                    int(dur_min) if isinstance(dur_min, int) else 0,
+                    fim_ts,
+                )
             self.conn.commit()
         except Exception:
             self.conn.rollback()
@@ -476,6 +563,10 @@ class RideService:
             "ebike_estado": "Disponivel",
             "doca_destino_nome": dest_dock["nome"],
             "duracao_seg": duracao_seg,
+            "duracao_min": duration_info["duracao_min"],
+            "limite_sessao_min": duration_info["limite_sessao_min"],
+            "limite_sessao_excedido": duration_info["limite_sessao_excedido"],
+            "aviso_limite_sessao": duration_info["aviso_limite_sessao"],
             "distancia_km": distancia_km,
             "co2_poupado_kg": co2_poupado_kg,
             "viagem": {
@@ -493,9 +584,10 @@ class RideService:
 
 
 class TelemetryService:
-    """Serviço de ingestão de telemetria e monitorização da frota (UC-06.S1)."""
+    """Serviço de ingestão de telemetria e monitorização da frota (UC-06.S1 / CR-01)."""
 
     HEARTBEAT_TIMEOUT_SECONDS = 2 * 3600  # 2 horas (CT-06.3)
+    CRITICAL_BATTERY_THRESHOLD_PCT = 20  # BR-05 (CR-01: subiu de 15% para 20%)
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -517,7 +609,7 @@ class TelemetryService:
         longitude: float,
         timestamp: str | None = None,
     ) -> dict[str, object]:
-        """Processa pacote de telemetria IoT e gera alerta se carga < 15% (BR-05)."""
+        """Processa pacote de telemetria IoT e gera alerta se carga < 20% (BR-05, CR-01)."""
         if not (0 <= bateria_pct <= 100):
             raise TelemetryError("Percentagem de bateria inválida (0-100).", status_code=400)
 
@@ -549,7 +641,7 @@ class TelemetryService:
         )
 
         alerta_gerado = False
-        if bateria_pct < 15:
+        if bateria_pct < self.CRITICAL_BATTERY_THRESHOLD_PCT:
             self.conn.execute(
                 """
                 INSERT INTO alertas_manutencao
@@ -559,7 +651,8 @@ class TelemetryService:
                 (
                     f"ALT-{uuid4().hex[:8].upper()}",
                     ebike_id,
-                    f"Bateria crítica ({bateria_pct}% < 15%) — requer recolha/recarga (BR-05).",
+                    f"Bateria crítica ({bateria_pct}% < {self.CRITICAL_BATTERY_THRESHOLD_PCT}%) — "
+                    "requer recolha/recarga (BR-05, CR-01).",
                     ts,
                 ),
             )

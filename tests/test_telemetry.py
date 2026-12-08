@@ -39,7 +39,7 @@ def test_ct_06_1_atualizacao_telemetria_em_tempo_real(client: TestClient) -> Non
     finally:
         conn.close()
 
-    # Pacote Verde (>50%), Amarelo (20-50%) e Vermelho (<20% e <15% -> gera alerta BR-05)
+    # Pacote Verde (>50%), Fronteira Amarelo (20% -> sem alerta), Vermelho (18% < 20% -> gera alerta BR-05 CR-01)
     r1 = client.post(
         "/api/telemetria",
         json={"ebike_id": "BIKE-001", "bateria_pct": 82, "latitude": 40.6305, "longitude": -8.6576},
@@ -50,14 +50,15 @@ def test_ct_06_1_atualizacao_telemetria_em_tempo_real(client: TestClient) -> Non
 
     r2 = client.post(
         "/api/telemetria",
-        json={"ebike_id": "BIKE-002", "bateria_pct": 35, "latitude": 40.6315, "longitude": -8.6582},
+        json={"ebike_id": "BIKE-002", "bateria_pct": 20, "latitude": 40.6315, "longitude": -8.6582},
     )
     assert r2.status_code == 200
     assert r2.json()["cor_bateria"] == "amarelo"
+    assert r2.json()["alerta_bateria_critica"] is False
 
     r3 = client.post(
         "/api/telemetria",
-        json={"ebike_id": "BIKE-003", "bateria_pct": 12, "latitude": 40.6325, "longitude": -8.6591},
+        json={"ebike_id": "BIKE-003", "bateria_pct": 18, "latitude": 40.6325, "longitude": -8.6591},
     )
     assert r3.status_code == 200
     assert r3.json()["cor_bateria"] == "vermelho"
@@ -72,7 +73,9 @@ def test_ct_06_1_atualizacao_telemetria_em_tempo_real(client: TestClient) -> Non
     assert by_id["BIKE-002"]["cor_bateria"] == "amarelo"
     assert by_id["BIKE-003"]["cor_bateria"] == "vermelho"
     assert any(
-        a["ebike_id"] == "BIKE-003" and a["tipo"] == "BATERIA_CRITICA"
+        a["ebike_id"] == "BIKE-003"
+        and a["tipo"] == "BATERIA_CRITICA"
+        and "< 20%" in a["mensagem"]
         for a in payload["alertas"]
     )
 
