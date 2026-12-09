@@ -128,3 +128,17 @@ def test_unit_uc_03_s1_reservation_duration_and_expiry() -> None:
     now = datetime.now(UTC)
     assert ReservationService.is_expired((now + timedelta(minutes=5)).isoformat(), now) is False
     assert ReservationService.is_expired((now - timedelta(seconds=1)).isoformat(), now) is True
+
+
+def test_unit_uc_01_s3_select_nearest_functional_ebike() -> None:
+    """Unitário UC-01.S3: seleciona a e-bike funcional mais próxima com desempate por maior bateria."""
+    candidates: list[dict[str, object]] = [
+        {"ebike_id": "BIKE-FAR", "bateria_pct": 95, "latitude": 40.6332, "longitude": -8.6594},
+        {"ebike_id": "BIKE-NEAR-LOW", "bateria_pct": 60, "latitude": 40.6303, "longitude": -8.6575},
+        {"ebike_id": "BIKE-NEAR-HIGH", "bateria_pct": 92, "latitude": 40.6303, "longitude": -8.6575},
+    ]
+    best = RideService.select_nearest_candidate(candidates, 40.6303, -8.6575)
+    assert best is not None
+    assert best["ebike_id"] == "BIKE-NEAR-HIGH"
+    assert best["distancia_m"] == 0.0
+    assert RideService.select_nearest_candidate([], 40.6303, -8.6575) is None
