@@ -115,6 +115,17 @@ def init_db(conn: sqlite3.Connection | None = None) -> None:
                 resolvido INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (ebike_id) REFERENCES ebikes(id)
             );
+
+            CREATE TABLE IF NOT EXISTS reservas (
+                id TEXT PRIMARY KEY,
+                utilizador_id TEXT NOT NULL,
+                ebike_id TEXT NOT NULL,
+                estado TEXT NOT NULL DEFAULT 'Ativa',
+                criada_em TEXT NOT NULL,
+                expira_em TEXT NOT NULL,
+                FOREIGN KEY (utilizador_id) REFERENCES utilizadores(id),
+                FOREIGN KEY (ebike_id) REFERENCES ebikes(id)
+            );
             """
         )
         ebike_cols = {
@@ -231,6 +242,7 @@ def reset_and_seed_db(conn: sqlite3.Connection | None = None) -> None:
             """
             DELETE FROM alertas_manutencao;
             DELETE FROM telemetria_logs;
+            DELETE FROM reservas;
             DELETE FROM viagens;
             DELETE FROM metricas_esg;
             DELETE FROM ebikes;

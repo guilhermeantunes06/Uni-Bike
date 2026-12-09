@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app.domain.security import create_jwt_token, decode_jwt_token
-from app.domain.services import CO2_KG_PER_KM, RideService, TelemetryService, haversine_meters
+from app.domain.services import (
+    CO2_KG_PER_KM,
+    ReservationService,
+    RideService,
+    TelemetryService,
+    haversine_meters,
+)
 from app.infrastructure.simulators import IoTLockSimulator, SSOSimulator
 
 
@@ -112,3 +120,11 @@ def test_unit_uc_04_s2_out_of_dock_penalty() -> None:
     assert RideService.compute_out_of_dock_penalty(10.0, 15.0, force=True) == 0.0
     assert RideService.compute_out_of_dock_penalty(80.0, 15.0, force=False) == 0.0
     assert RideService.compute_out_of_dock_penalty(80.0, 15.0, force=True) == 10.0
+
+
+def test_unit_uc_03_s1_reservation_duration_and_expiry() -> None:
+    """Unitário UC-03.S1: prazo exato de 15 minutos e deteção de expiração de reserva."""
+    assert ReservationService.RESERVATION_DURATION_MINUTES == 15
+    now = datetime.now(UTC)
+    assert ReservationService.is_expired((now + timedelta(minutes=5)).isoformat(), now) is False
+    assert ReservationService.is_expired((now - timedelta(seconds=1)).isoformat(), now) is True

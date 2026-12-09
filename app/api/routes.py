@@ -11,6 +11,7 @@ from app.domain.services import (
     AuthService,
     DomainError,
     ESGService,
+    ReservationService,
     RideService,
     SystemHealthService,
     TelemetryService,
@@ -53,6 +54,12 @@ class TelemetryIngestRequest(BaseModel):
     latitude: float
     longitude: float
     timestamp: str | None = None
+
+
+class CreateReservationRequest(BaseModel):
+    """Pedido de reserva antecipada de e-bike por 15 minutos (UC-03.S1)."""
+
+    ebike_id: str
 
 
 def get_current_user(
@@ -101,6 +108,49 @@ def list_docas(
 ) -> list[dict[str, object]]:
     """Lista todas as docas oficiais com disponibilidade e pesquisa opcional (UC-02.S1)."""
     return RideService(conn).list_docas(query=q)
+
+
+@router.post("/reservas", status_code=status.HTTP_201_CREATED, tags=["reservas"])
+def create_reservation(
+    payload: CreateReservationRequest,
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Cria uma reserva antecipada de e-bike por 15 minutos (UC-03.S1)."""
+    try:
+        return ReservationService(conn).create_reservation(
+            str(current_user["id"]), payload.ebike_id
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get("/reservas/ativa", tags=["reservas"])
+def get_active_reservation(
+    simular_expiracao: bool = False,
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Obtém a reserva ativa ou processa a sua expiração automática após 15 min (UC-03.S1)."""
+    try:
+        return ReservationService(conn).get_active_reservation(
+            str(current_user["id"]), simular_expiracao=simular_expiracao
+        )
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.delete("/reservas/{id}", tags=["reservas"])
+def cancel_reservation(
+    id: str,
+    current_user: dict[str, object] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> dict[str, object]:
+    """Cancela uma reserva ativa antes do prazo e repõe a e-bike em Disponível (UC-03.S1)."""
+    try:
+        return ReservationService(conn).cancel_reservation(str(current_user["id"]), id)
+    except DomainError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.get("/ebikes", tags=["ebikes"])
