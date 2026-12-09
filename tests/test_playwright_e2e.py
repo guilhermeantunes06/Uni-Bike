@@ -252,3 +252,34 @@ def test_ct_03_1_ct_03_2_playwright_e2e_reservar_ebike_e_expiracao(
     expect(page.get_by_test_id("reservation-expired-notice")).to_be_visible()
     expect(page.get_by_test_id("reservation-expired-notice")).to_contain_text("expirada")
     expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_contain_text("2 disponíveis")
+
+
+def test_ct_01_3_playwright_e2e_bateria_critica_sugestao_alternativa(
+    page: Page, api_request: APIRequestContext, reset_live_db: str
+) -> None:
+    """CT-01.3 (E2E UI): Desbloqueio de e-bike com 12% bateria exibe aviso e sugere e-bike funcional mais próxima."""
+    tel = api_request.post(
+        "/api/telemetria",
+        data={"ebike_id": "BIKE-001", "bateria_pct": 12, "latitude": 40.6303, "longitude": -8.6575},
+    )
+    assert tel.status == 200
+
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+
+    page.get_by_test_id("open-qr-btn").click()
+    page.get_by_test_id("qr-code-input").fill("QR-BIKE-001")
+    page.get_by_test_id("unlock-btn").click()
+
+    # Recusa visível + caixa de sugestão com BIKE-002
+    expect(page.get_by_test_id("unlock-error")).to_be_visible()
+    expect(page.get_by_test_id("unlock-suggestion-box")).to_be_visible()
+    expect(page.get_by_test_id("unlock-suggestion-box")).to_contain_text("BIKE-002")
+
+    # Adotar sugestão em 1 clique e iniciar viagem com BIKE-002
+    page.get_by_test_id("use-suggested-bike-btn").click()
+    page.get_by_test_id("unlock-btn").click()
+    expect(page.get_by_test_id("active-ride-panel")).to_be_visible()
+    expect(page.get_by_test_id("active-ride-bike")).to_have_text("BIKE-002")

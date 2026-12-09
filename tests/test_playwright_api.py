@@ -404,3 +404,42 @@ def test_ct_03_1_ct_03_2_playwright_api_reserva_15_min_e_expiracao(
     assert expired.json()["estado"] == "Expirada"
     assert expired.json()["ebike_estado"] == "Disponivel"
     assert "15 minutos" in expired.json()["mensagem"]
+
+
+def test_ct_01_3_playwright_api_excecoes_desbloqueio_e_sugestao(
+    api_request: APIRequestContext,
+) -> None:
+    """CT-01.3 (API Playwright): Bateria 12% (<20%) e reserva de terceiros recusam e sugerem e-bike mais próxima."""
+    headers_user = _login_headers(api_request, "colaborador@velotech.pt", "demo123")
+    headers_other = _login_headers(api_request, "admin@velotech.pt", "admin123")
+
+    # 1. Colocar BIKE-001 com bateria 12% (<20%, BR-05)
+    tel = api_request.post(
+        "/api/telemetria",
+        data={"ebike_id": "BIKE-001", "bateria_pct": 12, "latitude": 40.6303, "longitude": -8.6575},
+    )
+    assert tel.status == 200
+
+    low_bat = api_request.post(
+        "/api/viagens/unlock", headers=headers_user, data={"qr_code": "QR-BIKE-001"}
+    )
+    assert low_bat.status == 400
+    body = low_bat.json()
+    assert "bateria" in body["detail"].lower()
+    assert body["sugestao_ebike"] is not None
+    assert body["sugestao_ebike"]["ebike_id"] == "BIKE-002"
+    assert body["sugestao_ebike"]["qr_code"] == "QR-BIKE-002"
+
+    # 2. BIKE-002 reservada por outro utilizador -> sugere BIKE-003 (próxima funcional com maior bateria)
+    res_other = api_request.post(
+        "/api/reservas", headers=headers_other, data={"ebike_id": "BIKE-002"}
+    )
+    assert res_other.status == 201
+    reserved_err = api_request.post(
+        "/api/viagens/unlock", headers=headers_user, data={"qr_code": "QR-BIKE-002"}
+    )
+    assert reserved_err.status == 400
+    body2 = reserved_err.json()
+    assert "reservada" in body2["detail"].lower()
+    assert body2["sugestao_ebike"] is not None
+    assert body2["sugestao_ebike"]["ebike_id"] == "BIKE-003"

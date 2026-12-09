@@ -29,10 +29,16 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
 class DomainError(Exception):
     """Exceção base para violações de regras de negócio no domínio."""
 
-    def __init__(self, message: str, status_code: int = 400) -> None:
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 400,
+        extra: dict[str, object] | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+        self.extra = extra
 
 
 class AuthError(DomainError):
@@ -364,6 +370,61 @@ class RideService:
         """Normaliza um código alfanumérico manual removendo espaços e convertendo para maiúsculas."""
         return code.strip().upper()
 
+    @staticmethod
+    def select_nearest_candidate(
+        candidates: list[dict[str, object]], ref_lat: float, ref_lon: float
+    ) -> dict[str, object] | None:
+        """Seleciona a e-bike funcional mais próxima por Haversine (desempate por maior bateria)."""
+        if not candidates:
+            return None
+        scored: list[tuple[float, int, str, dict[str, object]]] = []
+        for cand in candidates:
+            lat_val = cand.get("latitude")
+            lon_val = cand.get("longitude")
+            bat_val = cand.get("bateria_pct")
+            c_lat = float(lat_val) if isinstance(lat_val, int | float) else ref_lat
+            c_lon = float(lon_val) if isinstance(lon_val, int | float) else ref_lon
+            bat = int(bat_val) if isinstance(bat_val, int) else 0
+            dist_m = round(haversine_meters(ref_lat, ref_lon, c_lat, c_lon), 1)
+            enriched = dict(cand)
+            enriched["distancia_m"] = dist_m
+            scored.append((dist_m, -bat, str(cand.get("ebike_id", "")), enriched))
+        scored.sort(key=lambda item: (item[0], item[1], item[2]))
+        return scored[0][3]
+
+    def find_nearest_functional_ebike(
+        self,
+        exclude_ebike_id: str,
+        ref_lat: float | None = None,
+        ref_lon: float | None = None,
+    ) -> dict[str, object] | None:
+        """Encontra a e-bike disponível (>20% bateria) mais próxima da e-bike recusada (UC-01.S3)."""
+        rows = self.conn.execute(
+            """
+            SELECT e.id AS ebike_id, e.qr_code, e.codigo_manual, e.bateria_pct,
+                   d.id AS doca_id, d.nome AS doca_nome, d.latitude, d.longitude
+            FROM ebikes e
+            JOIN docas d ON d.id = e.doca_id
+            WHERE e.estado = 'Disponivel' AND e.bateria_pct > 20 AND e.id != ?
+            """,
+            (exclude_ebike_id,),
+        ).fetchall()
+        candidates = [dict(row) for row in rows]
+        base_lat = ref_lat if ref_lat is not None else 40.6303
+        base_lon = ref_lon if ref_lon is not None else -8.6575
+        best = self.select_nearest_candidate(candidates, base_lat, base_lon)
+        if best is None:
+            return None
+        return {
+            "ebike_id": best["ebike_id"],
+            "qr_code": best["qr_code"],
+            "codigo_manual": best["codigo_manual"],
+            "bateria_pct": best["bateria_pct"],
+            "doca_id": best["doca_id"],
+            "doca_nome": best["doca_nome"],
+            "distancia_m": best["distancia_m"],
+        }
+
     def unlock_by_qr(
         self,
         utilizador_id: str,
@@ -394,7 +455,7 @@ class RideService:
             metodo_desbloqueio = "codigo_manual"
             ebike = self.conn.execute(
                 """
-                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id
+                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id, latitude, longitude
                 FROM ebikes
                 WHERE UPPER(codigo_manual) = ?
                 """,
@@ -406,7 +467,7 @@ class RideService:
             metodo_desbloqueio = "qr_code"
             ebike = self.conn.execute(
                 """
-                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id
+                SELECT id, qr_code, codigo_manual, estado, bateria_pct, doca_id, latitude, longitude
                 FROM ebikes
                 WHERE qr_code = ?
                 """,
@@ -414,6 +475,19 @@ class RideService:
             ).fetchone()
             if ebike is None:
                 raise RideError("Código QR de e-bike não encontrado.", status_code=404)
+
+        def _raise_with_suggestion(base_message: str) -> None:
+            ref_lat = float(ebike["latitude"]) if ebike["latitude"] is not None else None
+            ref_lon = float(ebike["longitude"]) if ebike["longitude"] is not None else None
+            suggestion = self.find_nearest_functional_ebike(str(ebike["id"]), ref_lat, ref_lon)
+            if suggestion is not None:
+                full_msg = (
+                    f"{base_message} Sugestão mais próxima: {suggestion['ebike_id']} "
+                    f"({suggestion['bateria_pct']}% em {suggestion['doca_nome']}, {suggestion['qr_code']})."
+                )
+            else:
+                full_msg = base_message
+            raise RideError(full_msg, status_code=400, extra={"sugestao_ebike": suggestion})
 
         own_reservation_id: str | None = None
         if ebike["estado"] == "Reservada":
@@ -425,21 +499,17 @@ class RideService:
                 (ebike["id"], utilizador_id),
             ).fetchone()
             if own_res is None:
-                raise RideError(
-                    "Esta e-bike encontra-se reservada por outro utilizador (UC-03.S1).",
-                    status_code=400,
+                _raise_with_suggestion(
+                    "Esta e-bike encontra-se reservada por outro utilizador (UC-03.S1)."
                 )
-            own_reservation_id = str(own_res["id"])
+            else:
+                own_reservation_id = str(own_res["id"])
         elif ebike["estado"] != "Disponivel" or ebike["doca_id"] is None:
-            raise RideError(
-                "A e-bike não está disponível numa doca oficial.",
-                status_code=400,
-            )
+            _raise_with_suggestion("A e-bike não está disponível numa doca oficial.")
 
         if int(ebike["bateria_pct"]) <= 20:
-            raise RideError(
-                "Bateria insuficiente (<= 20%) para iniciar viagem (BR-05).",
-                status_code=400,
+            _raise_with_suggestion(
+                "Bateria insuficiente (<= 20%) para iniciar viagem (BR-05)."
             )
 
         viagem_id = f"VG-{uuid4().hex[:8].upper()}"
