@@ -857,6 +857,12 @@
                                 </button>
                             </div>
                             <div id="unlock-error" class="alert-msg alert-error hidden" data-testid="unlock-error"></div>
+                            <div id="unlock-suggestion-box" class="alert-msg alert-info hidden" style="margin-top: 0.5rem;" data-testid="unlock-suggestion-box">
+                                <div id="unlock-suggestion-text" style="margin-bottom: 0.45rem;"></div>
+                                <button type="button" id="use-suggested-bike-btn" class="btn-dark" style="padding: 0.45rem; font-size: 0.8rem;" data-testid="use-suggested-bike-btn">
+                                    Selecionar e-Bike Sugerida
+                                </button>
+                            </div>
                         </form>
                         <button type="button" id="cancel-qr-btn" class="btn-outline" style="margin-top: 0.75rem;">
                             Voltar ao Mapa
@@ -1478,8 +1484,20 @@
             }
         });
 
+        let lastSuggestedQr = null;
+
+        document.getElementById('use-suggested-bike-btn').addEventListener('click', () => {
+            if (!lastSuggestedQr) return;
+            document.getElementById('qr-code-input').value = lastSuggestedQr;
+            document.getElementById('unlock-suggestion-box').classList.add('hidden');
+            showError('unlock-error', '');
+            document.getElementById('unlock-btn').focus();
+        });
+
         async function submitUnlock(payload) {
             showError('unlock-error', '');
+            document.getElementById('unlock-suggestion-box').classList.add('hidden');
+            lastSuggestedQr = null;
             const token = getToken();
             if (!token) {
                 showError('unlock-error', 'Autentique-se primeiro com conta institucional.');
@@ -1494,6 +1512,13 @@
                 const data = await res.json();
                 if (!res.ok) {
                     showError('unlock-error', data.detail || 'Não foi possível destrancar a e-bike.');
+                    if (data.sugestao_ebike) {
+                        const s = data.sugestao_ebike;
+                        lastSuggestedQr = s.qr_code;
+                        document.getElementById('unlock-suggestion-text').textContent =
+                            `Alternativa funcional mais próxima: ${s.ebike_id} (${s.bateria_pct}% em ${s.doca_nome}, ${s.qr_code}).`;
+                        document.getElementById('unlock-suggestion-box').classList.remove('hidden');
+                    }
                     return;
                 }
                 showActiveRideScreen(data.viagem);

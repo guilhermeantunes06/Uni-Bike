@@ -4,6 +4,7 @@ import os
 import sqlite3
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.domain.services import (
@@ -159,13 +160,18 @@ def list_bikes(conn: sqlite3.Connection = Depends(get_db)) -> list[dict[str, obj
     return SystemHealthService(conn).list_bikes()
 
 
-@router.post("/viagens/unlock", status_code=status.HTTP_201_CREATED, tags=["viagens"])
+@router.post(
+    "/viagens/unlock",
+    status_code=status.HTTP_201_CREATED,
+    tags=["viagens"],
+    response_model=None,
+)
 def unlock_ride(
     payload: UnlockRideRequest,
     current_user: dict[str, object] = Depends(get_current_user),
     conn: sqlite3.Connection = Depends(get_db),
-) -> dict[str, object]:
-    """Destranca uma e-bike por QR Code ou código manual e inicia viagem ativa (UC-01.S1/S2)."""
+) -> dict[str, object] | JSONResponse:
+    """Destranca uma e-bike por QR/código manual e sugere alternativa em exceções (UC-01.S1/S2/S3)."""
     try:
         return RideService(conn).unlock_by_qr(
             str(current_user["id"]),
@@ -173,6 +179,11 @@ def unlock_ride(
             codigo_manual=payload.codigo_manual,
         )
     except DomainError as exc:
+        if exc.extra is not None:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.message, **exc.extra},
+            )
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
