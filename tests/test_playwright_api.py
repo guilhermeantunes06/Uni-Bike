@@ -359,3 +359,48 @@ def test_ct_04_2_playwright_api_abandono_fora_doca_penalizacao(
         a["ebike_id"] == "BIKE-001" and a["tipo"] == "ABANDONO_FORA_DOCA"
         for a in live.json()["alertas"]
     )
+
+
+def test_ct_03_1_ct_03_2_playwright_api_reserva_15_min_e_expiracao(
+    api_request: APIRequestContext,
+) -> None:
+    """CT-03.1 & CT-03.2 (API Playwright): Reserva de 15 min, bloqueio a terceiros, cancelamento e expiração."""
+    headers_user = _login_headers(api_request, "colaborador@velotech.pt", "demo123")
+    headers_other = _login_headers(api_request, "admin@velotech.pt", "admin123")
+
+    # CT-03.1: Criar reserva de 15 minutos sobre BIKE-001
+    created = api_request.post(
+        "/api/reservas", headers=headers_user, data={"ebike_id": "BIKE-001"}
+    )
+    assert created.status == 201
+    res_body = created.json()
+    assert res_body["estado"] == "Ativa"
+    assert res_body["ebike_estado"] == "Reservada"
+    assert res_body["duracao_min"] == 15
+
+    # Bloqueio a outro utilizador enquanto a reserva está ativa
+    blocked_res = api_request.post(
+        "/api/reservas", headers=headers_other, data={"ebike_id": "BIKE-001"}
+    )
+    assert blocked_res.status == 400
+    blocked_unlock = api_request.post(
+        "/api/viagens/unlock", headers=headers_other, data={"qr_code": "QR-BIKE-001"}
+    )
+    assert blocked_unlock.status == 400
+
+    # Cancelamento manual (A1) devolve e-bike a Disponivel
+    cancelled = api_request.delete(f"/api/reservas/{res_body['id']}", headers=headers_user)
+    assert cancelled.status == 200
+    assert cancelled.json()["estado"] == "Cancelada"
+    assert cancelled.json()["ebike_estado"] == "Disponivel"
+
+    # CT-03.2: Nova reserva + expiração automática após 15 min reverte e-bike para Disponivel
+    created2 = api_request.post(
+        "/api/reservas", headers=headers_user, data={"ebike_id": "BIKE-001"}
+    )
+    assert created2.status == 201
+    expired = api_request.get("/api/reservas/ativa?simular_expiracao=true", headers=headers_user)
+    assert expired.status == 200
+    assert expired.json()["estado"] == "Expirada"
+    assert expired.json()["ebike_estado"] == "Disponivel"
+    assert "15 minutos" in expired.json()["mensagem"]

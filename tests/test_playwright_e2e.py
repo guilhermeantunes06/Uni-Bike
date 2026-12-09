@@ -224,3 +224,31 @@ def test_ct_04_2_playwright_e2e_abandono_fora_doca_penalizacao(
         a["ebike_id"] == "BIKE-001" and a["tipo"] == "ABANDONO_FORA_DOCA"
         for a in live.json()["alertas"]
     )
+
+
+def test_ct_03_1_ct_03_2_playwright_e2e_reservar_ebike_e_expiracao(
+    page: Page, reset_live_db: str
+) -> None:
+    """CT-03.1 & CT-03.2 (E2E UI): Reservar e-bike por 15 min, temporizador ativo e notificação de expiração."""
+    page.goto(reset_live_db)
+    page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
+    page.get_by_test_id("sso-password-input").fill("demo123")
+    page.get_by_test_id("sso-login-btn").click()
+
+    # Abrir detalhe de Cais Norte e reservar BIKE-001
+    page.get_by_test_id("mobile-doca-card-DOCA-01").click()
+    expect(page.get_by_test_id("dock-detail-panel")).to_be_visible()
+    page.get_by_test_id("reserve-bike-btn-BIKE-001").click()
+
+    # CT-03.1: Cartão de reserva ativa com temporizador de 15 minutos
+    expect(page.get_by_test_id("active-reservation-card")).to_be_visible()
+    expect(page.get_by_test_id("reservation-bike-id")).to_have_text("BIKE-001")
+    timer_text = page.get_by_test_id("reservation-timer").inner_text()
+    assert timer_text.startswith("15:") or timer_text.startswith("14:")
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_contain_text("1 disponíveis")
+
+    # CT-03.2: Expiração automática após 15 minutos devolve e-bike a Disponivel e notifica utilizador
+    page.get_by_test_id("simulate-expire-reservation-btn").click()
+    expect(page.get_by_test_id("reservation-expired-notice")).to_be_visible()
+    expect(page.get_by_test_id("reservation-expired-notice")).to_contain_text("expirada")
+    expect(page.get_by_test_id("mobile-doca-card-DOCA-01")).to_contain_text("2 disponíveis")
