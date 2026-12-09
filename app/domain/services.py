@@ -3,6 +3,7 @@
 import math
 import os
 import sqlite3
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -438,7 +439,7 @@ class RideService:
 
         if int(ebike["bateria_pct"]) <= 20:
             raise RideError(
-                "Bateria insuficiente (<= 20%) para iniciar viagem (BR-05).",
+                "Bateria fraca, tente outra bicicleta.",
                 status_code=400,
             )
 
