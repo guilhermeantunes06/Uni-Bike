@@ -4,7 +4,7 @@ import math
 import os
 import sqlite3
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.domain.security import create_jwt_token, decode_jwt_token
@@ -49,6 +49,10 @@ class TelemetryError(DomainError):
 
 class ESGError(DomainError):
     """Erro de consulta ou exportação de métricas ESG."""
+
+
+class ReservationError(DomainError):
+    """Erro de criação, consulta ou cancelamento de reserva (UC-03.S1)."""
 
 
 class SystemHealthService:
@@ -282,6 +286,7 @@ class RideService:
 
     def list_docas(self, query: str | None = None) -> list[dict[str, object]]:
         """Lista docas oficiais com filtro opcional q, vagas livres e e-bikes (UC-02.S1)."""
+        ReservationService(self.conn).expire_overdue_reservations()
         cleaned_query = query.strip().lower() if query else ""
         if cleaned_query:
             pattern = f"%{cleaned_query}%"
@@ -368,6 +373,7 @@ class RideService:
         """Valida regras de negócio e envia comando de desbloqueio IoT por QR ou código manual."""
         start = time.perf_counter()
         self._validate_operating_hours()
+        ReservationService(self.conn).expire_overdue_reservations()
 
         cleaned_qr = qr_code.strip() if qr_code else ""
         cleaned_manual = self.normalize_manual_code(codigo_manual) if codigo_manual else ""
@@ -409,7 +415,22 @@ class RideService:
             if ebike is None:
                 raise RideError("Código QR de e-bike não encontrado.", status_code=404)
 
-        if ebike["estado"] != "Disponivel" or ebike["doca_id"] is None:
+        own_reservation_id: str | None = None
+        if ebike["estado"] == "Reservada":
+            own_res = self.conn.execute(
+                """
+                SELECT id FROM reservas
+                WHERE ebike_id = ? AND utilizador_id = ? AND estado = 'Ativa'
+                """,
+                (ebike["id"], utilizador_id),
+            ).fetchone()
+            if own_res is None:
+                raise RideError(
+                    "Esta e-bike encontra-se reservada por outro utilizador (UC-03.S1).",
+                    status_code=400,
+                )
+            own_reservation_id = str(own_res["id"])
+        elif ebike["estado"] != "Disponivel" or ebike["doca_id"] is None:
             raise RideError(
                 "A e-bike não está disponível numa doca oficial.",
                 status_code=400,
@@ -426,13 +447,14 @@ class RideService:
 
         try:
             self.conn.execute("BEGIN IMMEDIATE")
+            expected_state = "Reservada" if own_reservation_id else "Disponivel"
             updated = self.conn.execute(
                 """
                 UPDATE ebikes
                 SET estado = 'Em Viagem', doca_id = NULL
-                WHERE id = ? AND estado = 'Disponivel' AND bateria_pct > 20
+                WHERE id = ? AND estado = ? AND bateria_pct > 20
                 """,
-                (ebike["id"],),
+                (ebike["id"], expected_state),
             )
             if updated.rowcount != 1:
                 raise RideError(
@@ -444,6 +466,12 @@ class RideService:
                 raise RideError(
                     "Falha na confirmação de abertura da tranca IoT (RNF-01).",
                     status_code=503,
+                )
+
+            if own_reservation_id:
+                self.conn.execute(
+                    "UPDATE reservas SET estado = 'Consumida' WHERE id = ?",
+                    (own_reservation_id,),
                 )
 
             self.conn.execute(
@@ -705,6 +733,212 @@ class RideService:
                 "inicio_ts": ride["inicio_ts"],
                 "fim_ts": fim_ts,
             },
+        }
+
+
+class ReservationService:
+    """Serviço de reservas antecipadas de e-bikes (UC-03.S1)."""
+
+    RESERVATION_DURATION_MINUTES = 10  # Duração da reserva em minutos (UC-03.S1)
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    @staticmethod
+    def is_expired(expira_em_iso: str, reference_time: datetime | None = None) -> bool:
+        """Verifica se o prazo de validade da reserva já foi ultrapassado."""
+        now = reference_time or datetime.now(UTC)
+        exp_dt = datetime.fromisoformat(expira_em_iso)
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=UTC)
+        return now >= exp_dt
+
+    def expire_overdue_reservations(self, reference_time: datetime | None = None) -> list[str]:
+        """Expira automaticamente reservas cujo prazo terminou e devolve e-bikes a 'Disponivel'."""
+        now = reference_time or datetime.now(UTC)
+        rows = self.conn.execute(
+            "SELECT id, ebike_id, expira_em FROM reservas WHERE estado = 'Ativa'"
+        ).fetchall()
+        expired_ids: list[str] = []
+        for row in rows:
+            if self.is_expired(str(row["expira_em"]), reference_time=now):
+                self.conn.execute(
+                    "UPDATE reservas SET estado = 'Expirada' WHERE id = ?",
+                    (row["id"],),
+                )
+                self.conn.execute(
+                    "UPDATE ebikes SET estado = 'Disponivel' WHERE id = ? AND estado = 'Reservada'",
+                    (row["ebike_id"],),
+                )
+                expired_ids.append(str(row["id"]))
+        if expired_ids:
+            self.conn.commit()
+        return expired_ids
+
+    def create_reservation(self, utilizador_id: str, ebike_id: str) -> dict[str, object]:
+        """Reserva uma e-bike disponível (>20% bateria) bloqueando-a a outros utilizadores."""
+        self.expire_overdue_reservations()
+
+        active_ride = self.conn.execute(
+            "SELECT id FROM viagens WHERE utilizador_id = ? AND estado = 'EmCurso'",
+            (utilizador_id,),
+        ).fetchone()
+        if active_ride is not None:
+            raise ReservationError(
+                "Não pode reservar enquanto possui uma viagem ativa (BR-06).",
+                status_code=400,
+            )
+
+        active_res = self.conn.execute(
+            "SELECT id FROM reservas WHERE utilizador_id = ? AND estado = 'Ativa'",
+            (utilizador_id,),
+        ).fetchone()
+        if active_res is not None:
+            raise ReservationError(
+                "Já possui uma reserva ativa em curso (BR-06).",
+                status_code=400,
+            )
+
+        bike = self.conn.execute(
+            "SELECT id, estado, bateria_pct, doca_id FROM ebikes WHERE id = ?",
+            (ebike_id,),
+        ).fetchone()
+        if bike is None:
+            raise ReservationError("e-Bike não encontrada.", status_code=404)
+        if bike["estado"] != "Disponivel" or bike["doca_id"] is None:
+            raise ReservationError(
+                "A e-bike não está disponível para reserva.",
+                status_code=400,
+            )
+        if int(bike["bateria_pct"]) <= 20:
+            raise ReservationError(
+                "Bateria insuficiente (<= 20%) para reservar esta e-bike (BR-05).",
+                status_code=400,
+            )
+
+        now = datetime.now(UTC)
+        expira_dt = now + timedelta(minutes=self.RESERVATION_DURATION_MINUTES)
+        res_id = f"RES-{uuid4().hex[:8].upper()}"
+        criada_em = now.isoformat()
+        expira_em = expira_dt.isoformat()
+
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            updated = self.conn.execute(
+                """
+                UPDATE ebikes
+                SET estado = 'Reservada'
+                WHERE id = ? AND estado = 'Disponivel' AND bateria_pct > 20
+                """,
+                (ebike_id,),
+            )
+            if updated.rowcount != 1:
+                raise ReservationError("A e-bike deixou de estar disponível.", status_code=400)
+            self.conn.execute(
+                """
+                INSERT INTO reservas (id, utilizador_id, ebike_id, estado, criada_em, expira_em)
+                VALUES (?, ?, ?, 'Ativa', ?, ?)
+                """,
+                (res_id, utilizador_id, ebike_id, criada_em, expira_em),
+            )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        return {
+            "id": res_id,
+            "utilizador_id": utilizador_id,
+            "ebike_id": ebike_id,
+            "ebike_estado": "Reservada",
+            "estado": "Ativa",
+            "duracao_min": self.RESERVATION_DURATION_MINUTES,
+            "criada_em": criada_em,
+            "expira_em": expira_em,
+            "segundos_restantes": self.RESERVATION_DURATION_MINUTES * 60,
+        }
+
+    def get_active_reservation(
+        self, utilizador_id: str, simular_expiracao: bool = False
+    ) -> dict[str, object]:
+        """Consulta a reserva ativa e expira automaticamente se o prazo terminou (CT-03.2)."""
+        now = datetime.now(UTC)
+        if simular_expiracao and os.environ.get("UNIBIKE_ENV") != "production":
+            future_ref = now + timedelta(minutes=self.RESERVATION_DURATION_MINUTES + 1)
+            expired_ids = self.expire_overdue_reservations(reference_time=future_ref)
+        else:
+            expired_ids = self.expire_overdue_reservations(reference_time=now)
+
+        row = self.conn.execute(
+            """
+            SELECT id, utilizador_id, ebike_id, estado, criada_em, expira_em
+            FROM reservas
+            WHERE utilizador_id = ? AND estado = 'Ativa'
+            """,
+            (utilizador_id,),
+        ).fetchone()
+        if row is not None:
+            exp_dt = datetime.fromisoformat(row["expira_em"])
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=UTC)
+            remaining = max(0, int((exp_dt - now).total_seconds()))
+            return {
+                "id": row["id"],
+                "utilizador_id": row["utilizador_id"],
+                "ebike_id": row["ebike_id"],
+                "ebike_estado": "Reservada",
+                "estado": "Ativa",
+                "duracao_min": self.RESERVATION_DURATION_MINUTES,
+                "criada_em": row["criada_em"],
+                "expira_em": row["expira_em"],
+                "segundos_restantes": remaining,
+            }
+
+        if expired_ids or simular_expiracao:
+            expired_row = self.conn.execute(
+                """
+                SELECT id, ebike_id, expira_em
+                FROM reservas
+                WHERE utilizador_id = ? AND estado = 'Expirada'
+                ORDER BY expira_em DESC LIMIT 1
+                """,
+                (utilizador_id,),
+            ).fetchone()
+            if expired_row is not None:
+                return {
+                    "id": expired_row["id"],
+                    "ebike_id": expired_row["ebike_id"],
+                    "ebike_estado": "Disponivel",
+                    "estado": "Expirada",
+                    "mensagem": "Reserva expirada após 15 minutos — a e-bike voltou a ficar disponível (CT-03.2).",
+                }
+
+        raise ReservationError("Utilizador sem reserva ativa no momento.", status_code=404)
+
+    def cancel_reservation(self, utilizador_id: str, reserva_id: str) -> dict[str, object]:
+        """Cancela uma reserva ativa antes do prazo e repõe a e-bike em 'Disponivel'."""
+        self.expire_overdue_reservations()
+        row = self.conn.execute(
+            """
+            SELECT id, ebike_id FROM reservas
+            WHERE id = ? AND utilizador_id = ? AND estado = 'Ativa'
+            """,
+            (reserva_id, utilizador_id),
+        ).fetchone()
+        if row is None:
+            raise ReservationError("Reserva ativa não encontrada para este utilizador.", status_code=404)
+
+        self.conn.execute("UPDATE reservas SET estado = 'Cancelada' WHERE id = ?", (reserva_id,))
+        self.conn.execute(
+            "UPDATE ebikes SET estado = 'Disponivel' WHERE id = ? AND estado = 'Reservada'",
+            (row["ebike_id"],),
+        )
+        self.conn.commit()
+        return {
+            "id": reserva_id,
+            "ebike_id": row["ebike_id"],
+            "ebike_estado": "Disponivel",
+            "estado": "Cancelada",
         }
 
 

@@ -779,6 +779,17 @@
                     </div>
 
                     <div class="map-overlay-bottom">
+                        <div id="reservation-expired-notice" class="alert-msg alert-warn hidden" style="margin-bottom: 0.5rem; font-size: 0.78rem; pointer-events: auto;" data-testid="reservation-expired-notice"></div>
+                        <div id="active-reservation-card" class="floating-card hidden" style="margin-bottom: 0.55rem; font-size: 0.8rem; border: 2px solid var(--brand);" data-testid="active-reservation-card">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <strong style="color: var(--brand-dark);">Reserva Ativa · <span class="mono" id="reservation-bike-id" data-testid="reservation-bike-id"></span></strong>
+                                <span class="badge badge-amarelo mono" id="reservation-timer" data-testid="reservation-timer">15:00</span>
+                            </div>
+                            <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+                                <button type="button" id="cancel-reservation-btn" class="btn-outline" style="padding:0.35rem; font-size:0.75rem;" data-testid="cancel-reservation-btn">Cancelar Reserva</button>
+                                <button type="button" id="simulate-expire-reservation-btn" class="btn-outline" style="padding:0.35rem; font-size:0.75rem;" data-testid="simulate-expire-reservation-btn">Simular Expiração (15 min)</button>
+                            </div>
+                        </div>
                         <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.55rem; font-size: 0.78rem;" data-testid="dock-detail-panel"></div>
                         <div class="dock-quick-strip" id="mobile-docas-cards">
                             <!-- Preenchido via /api/docas -->
@@ -1133,6 +1144,8 @@
     <script>
         let currentUser = null;
         let rideTimerInterval = null;
+        let reservationTimerInterval = null;
+        let activeReservationId = null;
         let simulatedOvertimeMin = null;
         let gpsEnabled = true;
         let currentDockQuery = '';
@@ -1600,9 +1613,12 @@
             }
             const bikesHtml = (doca.ebikes || []).length
                 ? doca.ebikes.map(b => `
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:0.25rem 0; border-top:1px solid var(--slate-200);" data-testid="dock-bike-${b.id}">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; padding:0.3rem 0; border-top:1px solid var(--slate-200);" data-testid="dock-bike-${b.id}">
                         <span class="mono">${b.id} (${b.bateria_pct}%)</span>
-                        <span class="badge ${b.estado === 'Disponivel' && b.bateria_pct > 20 ? 'badge-verde' : 'badge-amarelo'}">${b.estado}</span>
+                        <div style="display:flex; align-items:center; gap:0.35rem;">
+                            <span class="badge ${b.estado === 'Disponivel' && b.bateria_pct > 20 ? 'badge-verde' : 'badge-amarelo'}">${b.estado}</span>
+                            ${b.estado === 'Disponivel' && b.bateria_pct > 20 ? `<button type="button" class="quick-chip" data-testid="reserve-bike-btn-${b.id}" onclick="reserveBike('${b.id}')">Reservar (15 min)</button>` : ''}
+                        </div>
                     </div>
                 `).join('')
                 : '<div style="color: var(--slate-500); margin-top: 0.25rem;">Sem e-bikes estacionadas nesta doca.</div>';
@@ -1657,6 +1673,84 @@
                 document.getElementById('home-co2-total').textContent = `${dash.total_co2_poupado_kg} kg CO₂`;
             }
         }
+
+        function renderActiveReservation(res) {
+            const card = document.getElementById('active-reservation-card');
+            if (reservationTimerInterval) clearInterval(reservationTimerInterval);
+            if (!res || res.estado !== 'Ativa') {
+                activeReservationId = null;
+                card.classList.add('hidden');
+                return;
+            }
+            activeReservationId = res.id;
+            document.getElementById('reservation-bike-id').textContent = res.ebike_id;
+            document.getElementById('reservation-expired-notice').classList.add('hidden');
+            card.classList.remove('hidden');
+
+            let remaining = typeof res.segundos_restantes === 'number' ? res.segundos_restantes : (res.duracao_min * 60);
+            const paint = () => {
+                const mm = String(Math.floor(Math.max(0, remaining) / 60)).padStart(2, '0');
+                const ss = String(Math.max(0, remaining) % 60).padStart(2, '0');
+                document.getElementById('reservation-timer').textContent = `${mm}:${ss}`;
+            };
+            paint();
+            reservationTimerInterval = setInterval(() => {
+                remaining = Math.max(0, remaining - 1);
+                paint();
+            }, 1000);
+        }
+
+        async function reserveBike(ebikeId) {
+            const token = getToken();
+            if (!token) return;
+            const res = await fetch('/api/reservas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ ebike_id: ebikeId })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                const notice = document.getElementById('reservation-expired-notice');
+                notice.textContent = data.detail || 'Não foi possível reservar a e-bike.';
+                notice.classList.remove('hidden');
+                return;
+            }
+            document.getElementById('dock-detail-panel').classList.add('hidden');
+            renderActiveReservation(data);
+            await refreshHomeData();
+            await loadLiveTelemetry();
+        }
+
+        document.getElementById('cancel-reservation-btn').addEventListener('click', async () => {
+            const token = getToken();
+            if (!token || !activeReservationId) return;
+            const res = await fetch(`/api/reservas/${activeReservationId}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) {
+                renderActiveReservation(null);
+                await refreshHomeData();
+                await loadLiveTelemetry();
+            }
+        });
+
+        document.getElementById('simulate-expire-reservation-btn').addEventListener('click', async () => {
+            const token = getToken();
+            if (!token) return;
+            const res = await fetch('/api/reservas/ativa?simular_expiracao=true', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                renderActiveReservation(null);
+                const notice = document.getElementById('reservation-expired-notice');
+                notice.textContent = data.mensagem || 'Reserva expirada após 15 minutos.';
+                notice.classList.remove('hidden');
+                await refreshHomeData();
+                await loadLiveTelemetry();
+            }
+        });
 
         document.getElementById('dock-search-btn').addEventListener('click', () => {
             refreshHomeData(document.getElementById('dock-search-input').value);
