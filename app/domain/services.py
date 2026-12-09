@@ -739,7 +739,7 @@ class RideService:
 class ReservationService:
     """Serviço de reservas antecipadas de e-bikes (UC-03.S1)."""
 
-    RESERVATION_DURATION_MINUTES = 10  # Duração da reserva em minutos (UC-03.S1)
+    RESERVATION_DURATION_MINUTES = 15  # Duração da reserva em minutos (UC-03.S1)
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
