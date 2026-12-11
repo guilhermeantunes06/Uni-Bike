@@ -5,7 +5,11 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent.parent / "unibike.db"
+DEFAULT_DB_PATH = (
+    Path("/tmp/unibike.db")
+    if os.environ.get("VERCEL")
+    else Path(__file__).resolve().parent.parent.parent / "unibike.db"
+)
 
 
 def get_db_path() -> str:
