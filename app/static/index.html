@@ -507,6 +507,24 @@
         @media (max-width: 780px) {
             .b2b-shell { grid-template-columns: 1fr; }
         }
+        @media (max-width: 640px) {
+            .mode-bar {
+                padding: 0.5rem 0.75rem;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .mobile-stage {
+                padding: 0;
+                align-items: stretch;
+            }
+            .phone-shell {
+                max-width: 100%;
+                min-height: calc(100dvh - 54px);
+                border-radius: 0;
+                border: none;
+                box-shadow: none;
+            }
+        }
         .b2b-sidebar {
             background: var(--navy);
             color: white;

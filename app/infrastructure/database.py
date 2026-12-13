@@ -165,7 +165,7 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
         conn.execute(
             """
             INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
-            VALUES ('USR-001', 'colaborador@velotech.pt', 'César Carvalho', 'ORG-VELOTECH', 1, 'demo123', 'user');
+            VALUES ('USR-001', 'colaborador@velotech.pt', 'Utilizador Demo', 'ORG-VELOTECH', 1, 'demo123', 'user');
             """
         )
         conn.execute(

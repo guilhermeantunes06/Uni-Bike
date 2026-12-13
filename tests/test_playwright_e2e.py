@@ -21,7 +21,7 @@ def test_ct_07_1_ct_07_2_playwright_e2e_login_sso_e_rejeicao(page: Page, reset_l
     page.get_by_test_id("sso-email-input").fill("colaborador@velotech.pt")
     page.get_by_test_id("sso-password-input").fill("demo123")
     page.get_by_test_id("sso-login-btn").click()
-    expect(page.get_by_test_id("auth-status")).to_contain_text("César Carvalho")
+    expect(page.get_by_test_id("auth-status")).to_contain_text("Utilizador Demo")
     expect(page.get_by_test_id("home-map")).to_be_visible()
 
 
