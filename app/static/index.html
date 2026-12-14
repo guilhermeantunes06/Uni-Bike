@@ -113,8 +113,8 @@
         }
         .phone-shell {
             width: 100%;
-            max-width: 420px;
-            min-height: 710px;
+            max-width: 440px;
+            min-height: 760px;
             background: white;
             border-radius: 28px;
             border: 1px solid var(--slate-200);
@@ -256,7 +256,7 @@
             position: relative;
             display: flex;
             flex-direction: column;
-            min-height: 640px;
+            min-height: 700px;
             background: #d8e5c0;
         }
         .leaflet-container-box {
@@ -268,22 +268,23 @@
         .map-overlay-top {
             position: relative;
             z-index: 500;
-            padding: 0.85rem;
+            padding: 0.95rem;
             pointer-events: none;
         }
         .map-overlay-bottom {
             position: relative;
             z-index: 500;
             margin-top: auto;
-            padding: 0.85rem;
+            padding: 0.95rem;
             pointer-events: none;
         }
         .floating-card {
             background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(6px);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(226, 232, 240, 0.9);
             border-radius: 18px;
-            padding: 0.9rem 1rem;
-            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+            padding: 1rem 1.1rem;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
             pointer-events: auto;
         }
         .user-row {
@@ -315,17 +316,20 @@
             font-weight: 600;
         }
         .dock-quick-strip {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.5rem;
-            margin-bottom: 0.7rem;
+            display: flex;
+            gap: 0.6rem;
+            overflow-x: auto;
+            padding: 0.15rem 0.1rem 0.4rem;
+            margin-bottom: 0.65rem;
             pointer-events: auto;
+            scrollbar-width: thin;
         }
         .dock-pin-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 12px;
-            padding: 0.55rem 0.7rem;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            flex: 0 0 156px;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 14px;
+            padding: 0.65rem 0.8rem;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
             cursor: pointer;
             border: 1px solid var(--slate-200);
         }
@@ -395,22 +399,25 @@
 
         /* Mockup 04: Viagem Ativa */
         .ride-stat-box {
-            margin-top: 0.65rem;
+            margin-top: 0.75rem;
             background: var(--brand-mint);
-            border-radius: 12px;
-            padding: 0.8rem;
-            display: flex;
-            justify-content: space-around;
+            border: 1px solid #bbf7d0;
+            border-radius: 14px;
+            padding: 0.9rem 0.75rem;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
             text-align: center;
         }
         .ride-stat-val {
-            font-size: 1.3rem;
+            font-size: 1.2rem;
             font-weight: 800;
             color: var(--brand-dark);
         }
         .ride-stat-lbl {
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             color: var(--slate-700);
+            margin-top: 0.15rem;
         }
 
         /* Mockup 05: Resumo ESG */
@@ -810,7 +817,7 @@
                                 <button type="button" id="simulate-expire-reservation-btn" class="btn-outline" style="padding:0.35rem; font-size:0.75rem;" data-testid="simulate-expire-reservation-btn">Simular Expiração (15 min)</button>
                             </div>
                         </div>
-                        <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.55rem; font-size: 0.78rem;" data-testid="dock-detail-panel"></div>
+                        <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.65rem; font-size: 0.8rem; max-height: 185px; overflow-y: auto;" data-testid="dock-detail-panel"></div>
                         <div class="dock-quick-strip" id="mobile-docas-cards">
                             <!-- Preenchido via /api/docas -->
                         </div>
@@ -858,6 +865,8 @@
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-001'">QR-BIKE-001</button>
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-002'">QR-BIKE-002</button>
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-003'">QR-BIKE-003</button>
+                                <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-005'">QR-BIKE-005</button>
+                                <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-007'">QR-BIKE-007</button>
                             </div>
                             <button type="submit" id="unlock-btn" class="btn-primary" data-testid="unlock-btn">
                                 Destrancar e Iniciar Viagem
@@ -910,14 +919,18 @@
                                     <div class="ride-stat-val mono" id="ride-timer" data-testid="ride-timer">00:00</div>
                                     <div class="ride-stat-lbl">Tempo</div>
                                 </div>
-                                <div>
+                                <div style="border-left: 1px solid #a7f3d0; border-right: 1px solid #a7f3d0; padding: 0 0.25rem;">
                                     <div class="ride-stat-val" id="active-ride-dock" data-testid="active-ride-dock">DOCA-01</div>
                                     <div class="ride-stat-lbl">Origem</div>
                                 </div>
+                                <div>
+                                    <div class="ride-stat-val">90 min</div>
+                                    <div class="ride-stat-lbl">Limite (BR-07)</div>
+                                </div>
                             </div>
-                            <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.45rem;">
-                                ID Viagem: <span class="mono" id="active-ride-id" data-testid="active-ride-id"></span>
-                                · Limite contínuo: <strong>90 min</strong> (BR-07)
+                            <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.6rem; display: flex; justify-content: space-between; align-items: center;">
+                                <span>ID Viagem: <span class="mono" id="active-ride-id" data-testid="active-ride-id"></span></span>
+                                <span>Geofence: 15 m</span>
                             </div>
                             <div id="session-limit-warning" class="alert-msg alert-warn hidden" data-testid="session-limit-warning"></div>
                         </div>
@@ -925,18 +938,23 @@
 
                     <div class="map-overlay-bottom">
                         <div class="floating-card">
-                            <label for="lock-dock-select">Doca de Devolução (Simulação GPS)</label>
-                            <select id="lock-dock-select" data-testid="lock-dock-select">
+                            <label for="lock-dock-select" style="margin-bottom: 0.4rem;">Doca de Devolução (Simulação GPS)</label>
+                            <select id="lock-dock-select" data-testid="lock-dock-select" style="margin-bottom: 0.8rem;">
                                 <option value="DOCA-02|40.6332|-8.6594">Cais Sul (Dentro do Geofence)</option>
                                 <option value="DOCA-01|40.6303|-8.6575">Cais Norte (Dentro do Geofence)</option>
+                                <option value="DOCA-03|40.6255|-8.6520">Campus Reitoria (Dentro do Geofence)</option>
+                                <option value="DOCA-04|40.6375|-8.6630">Parque da Cidade (Dentro do Geofence)</option>
+                                <option value="DOCA-05|40.6280|-8.6470">Polo Tecnológico (Dentro do Geofence)</option>
                                 <option value="DOCA-02|40.6400|-8.6700">Fora do Cais (&gt; 500m — Teste BR-04)</option>
                             </select>
                             <button type="button" id="lock-btn" class="btn-dark" data-testid="lock-btn">
                                 Finalizar e Trancar no Cais
                             </button>
-                            <button type="button" id="simulate-overtime-btn" class="btn-outline" style="margin-top: 0.5rem; font-size: 0.78rem; padding: 0.5rem;" data-testid="simulate-overtime-btn">
-                                Simular Sessão &gt; 90 min (Demo CR-01)
-                            </button>
+                            <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slate-200);">
+                                <button type="button" id="simulate-overtime-btn" class="btn-outline" style="font-size: 0.78rem; padding: 0.5rem;" data-testid="simulate-overtime-btn">
+                                    Simular Sessão &gt; 90 min (Demo CR-01)
+                                </button>
+                            </div>
                             <div id="lock-error" class="alert-msg alert-error hidden" data-testid="lock-error"></div>
                             <div id="force-lock-box" class="alert-msg alert-warn hidden" style="margin-top: 0.5rem;" data-testid="force-lock-box">
                                 <div style="margin-bottom: 0.45rem;">Fora de doca oficial (BR-04). Abandono fora de zona aplica taxa de penalização de <strong>10,00 €</strong>.</div>
