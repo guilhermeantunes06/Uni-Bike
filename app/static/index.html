@@ -1035,14 +1035,91 @@
                         Voltar ao Mapa
                     </button>
                 </div>
+
+                <!-- 06_MinhasViagens -->
+                <div id="screen-trips" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; flex: 1;" data-testid="my-trips-panel">
+                    <div>
+                        <h2 style="margin: 0 0 0.2rem; font-size: 1.2rem;">Minhas Viagens</h2>
+                        <p style="margin: 0; font-size: 0.82rem; color: var(--slate-500);">Histórico de viagens realizadas nesta sessão</p>
+                    </div>
+                    <div id="my-trips-list" style="display: flex; flex-direction: column; gap: 0.65rem; flex: 1;"></div>
+                </div>
+
+                <!-- 07_ImpactoESG_Conta -->
+                <div id="screen-user-esg" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.9rem; flex: 1;" data-testid="user-esg-panel">
+                    <div>
+                        <h2 style="margin: 0 0 0.2rem; font-size: 1.2rem;">Impacto ESG</h2>
+                        <p style="margin: 0; font-size: 0.82rem; color: var(--slate-500);">Contributo pessoal e global da organização</p>
+                    </div>
+                    <div style="background: var(--navy); color: white; border-radius: 16px; padding: 1.15rem;">
+                        <div style="font-size: 0.78rem; color: #94a3b8; font-weight: 600;">O TEU IMPACTO NESTA CONTA</div>
+                        <div id="user-esg-co2" style="font-size: 2rem; font-weight: 800; color: var(--brand); margin: 0.25rem 0 0.75rem;">0.00 kg CO₂</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; border-top: 1px solid #1e293b; padding-top: 0.75rem;">
+                            <div>
+                                <div style="font-size: 0.74rem; color: #94a3b8;">Viagens</div>
+                                <strong id="user-esg-rides" style="font-size: 1.1rem;">0</strong>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.74rem; color: #94a3b8;">Distância</div>
+                                <strong id="user-esg-km" style="font-size: 1.1rem;">0.0 km</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 16px; padding: 1.05rem;">
+                        <div style="font-size: 0.78rem; color: var(--slate-500); font-weight: 700; margin-bottom: 0.55rem;">IMPACTO DA EMPRESA (VELOTECH)</div>
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; text-align: center;">
+                            <div>
+                                <div id="user-company-co2" style="font-weight: 800; color: var(--brand-dark); font-size: 1.05rem;">0.00 kg</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">CO₂ evitado</div>
+                            </div>
+                            <div>
+                                <div id="user-company-rides" style="font-weight: 800; color: var(--slate-900); font-size: 1.05rem;">0</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">Viagens</div>
+                            </div>
+                            <div>
+                                <div id="user-company-km" style="font-weight: 800; color: var(--slate-900); font-size: 1.05rem;">0.0 km</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">Distância</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 08_Perfil -->
+                <div id="screen-profile" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; flex: 1;" data-testid="profile-panel">
+                    <div>
+                        <h2 style="margin: 0 0 1rem; font-size: 1.2rem;">Perfil</h2>
+                        <div style="border: 1px solid var(--slate-200); border-radius: 16px; padding: 1.15rem; background: #f8fafc;">
+                            <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem;">
+                                <div class="avatar" id="profile-avatar" style="width: 48px; height: 48px; font-size: 1.05rem;">UD</div>
+                                <div>
+                                    <div id="profile-name" style="font-weight: 800; font-size: 1.05rem; color: var(--slate-900);">Utilizador Demo</div>
+                                    <div id="profile-email" class="mono" style="font-size: 0.78rem; color: var(--slate-500);">colaborador@velotech.pt</div>
+                                </div>
+                            </div>
+                            <div style="border-top: 1px solid var(--slate-200); padding-top: 0.85rem; display: grid; gap: 0.55rem; font-size: 0.85rem;">
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span style="color: var(--slate-500);">Organização</span>
+                                    <strong id="profile-org">VeloTech Solutions</strong>
+                                </div>
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span style="color: var(--slate-500);">Perfil de Acesso</span>
+                                    <strong id="profile-role">Utilizador</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="logout-btn" class="btn-outline" style="color: #991b1b; border-color: #fecaca; background: #fef2f2; margin-top: 1.25rem;" data-testid="logout-btn">
+                        Sair da Conta
+                    </button>
+                </div>
             </div>
 
             <!-- Barra Inferior Mobile (só visível autenticado) -->
             <nav id="mobile-nav" class="bottom-nav hidden">
                 <button type="button" class="nav-item active" data-nav="home">Início</button>
-                <button type="button" class="nav-item" data-nav="qr">Ler QR</button>
-                <button type="button" class="nav-item" data-nav="b2b">Portal B2B</button>
-                <button type="button" id="logout-btn" class="nav-item" data-testid="logout-btn">Sair</button>
+                <button type="button" class="nav-item" data-nav="trips">Minhas Viagens</button>
+                <button type="button" class="nav-item" data-nav="esg">Impacto ESG</button>
+                <button type="button" class="nav-item" data-nav="profile">Perfil</button>
             </nav>
         </div>
     </main>
@@ -1246,9 +1323,98 @@
         }
 
         function hideAllMobileScreens() {
-            ['screen-login', 'screen-home', 'screen-qr', 'screen-ride', 'screen-summary'].forEach(id => {
+            ['screen-login', 'screen-home', 'screen-qr', 'screen-ride', 'screen-summary', 'screen-trips', 'screen-user-esg', 'screen-profile'].forEach(id => {
                 document.getElementById(id).classList.add('hidden');
             });
+        }
+
+        function getRidesStorageKey() {
+            const email = currentUser && currentUser.email ? currentUser.email : 'anon';
+            return `unibike_user_rides_${email}`;
+        }
+
+        function loadUserRidesFromStorage() {
+            try {
+                const raw = localStorage.getItem(getRidesStorageKey());
+                return raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveCompletedRideToStorage(ride) {
+            try {
+                const rides = loadUserRidesFromStorage();
+                rides.unshift(ride);
+                localStorage.setItem(getRidesStorageKey(), JSON.stringify(rides));
+            } catch (_) {
+                // Ignorar erro de localStorage
+            }
+        }
+
+        function clearAllUserRidesStorage() {
+            try {
+                Object.keys(localStorage).forEach(k => {
+                    if (k.startsWith('unibike_user_rides_')) localStorage.removeItem(k);
+                });
+            } catch (_) {
+                // Ignorar
+            }
+        }
+
+        function renderTripsScreen() {
+            const listEl = document.getElementById('my-trips-list');
+            const rides = loadUserRidesFromStorage();
+            if (!rides.length) {
+                listEl.innerHTML = `
+                    <div style="border: 1px dashed var(--slate-300); border-radius: 16px; padding: 1.5rem 1rem; text-align: center; background: #f8fafc;">
+                        <div style="font-weight: 700; color: var(--slate-700); margin-bottom: 0.3rem;">Ainda não realizaste viagens nesta sessão</div>
+                        <div style="font-size: 0.8rem; color: var(--slate-500); margin-bottom: 0.9rem;">Lê o QR Code de uma e-bike no mapa para começar a pedalar.</div>
+                        <button type="button" class="btn-primary" style="width: auto; padding: 0.5rem 1.1rem; font-size: 0.85rem;" onclick="showMobileScreen('screen-home')">Ir para o Mapa</button>
+                    </div>
+                `;
+                return;
+            }
+            listEl.innerHTML = rides.map(r => `
+                <div style="border: 1px solid var(--slate-200); border-radius: 14px; padding: 0.85rem 1rem; background: white;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                        <strong class="mono" style="color: var(--brand-dark);">${r.ebike_id}</strong>
+                        <span class="badge badge-verde">${r.co2_poupado_kg} kg CO₂</span>
+                    </div>
+                    <div style="font-size: 0.82rem; color: var(--slate-700); margin-bottom: 0.3rem;">
+                        ${r.doca_origem} → ${r.doca_destino}
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--slate-500);">
+                        <span>${r.distancia_km} km · ${r.duracao_label}</span>
+                        <span>${r.timestamp}</span>
+                    </div>
+                    ${r.penalizacao_eur ? `<div class="badge badge-vermelho" style="margin-top: 0.4rem;">Penalização: ${r.penalizacao_eur} €</div>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function renderUserEsgScreen() {
+            const rides = loadUserRidesFromStorage();
+            const totalKm = rides.reduce((acc, r) => acc + Number(r.distancia_km || 0), 0);
+            const totalCo2 = rides.reduce((acc, r) => acc + Number(r.co2_poupado_kg || 0), 0);
+            document.getElementById('user-esg-co2').textContent = `${totalCo2.toFixed(2)} kg CO₂`;
+            document.getElementById('user-esg-rides').textContent = String(rides.length);
+            document.getElementById('user-esg-km').textContent = `${totalKm.toFixed(2)} km`;
+
+            const dash = window._companyEsg || {};
+            document.getElementById('user-company-co2').textContent = `${dash.total_co2_poupado_kg ?? '0.00'} kg`;
+            document.getElementById('user-company-rides').textContent = String(dash.total_viagens ?? 0);
+            document.getElementById('user-company-km').textContent = `${dash.total_km ?? '0.0'} km`;
+        }
+
+        function renderProfileScreen() {
+            if (!currentUser) return;
+            const initials = (currentUser.nome || 'UD').split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
+            document.getElementById('profile-avatar').textContent = initials;
+            document.getElementById('profile-name').textContent = currentUser.nome || 'Utilizador';
+            document.getElementById('profile-email').textContent = currentUser.email || '';
+            document.getElementById('profile-org').textContent = currentUser.organizacao_nome || currentUser.organizacao_id || 'VeloTech Solutions';
+            document.getElementById('profile-role').textContent = currentUser.role === 'admin' ? 'Administrador' : 'Utilizador';
         }
 
         function showMobileScreen(screenId) {
@@ -1263,11 +1429,30 @@
             } else {
                 nav.classList.remove('hidden');
             }
+            const navMap = {
+                'screen-home': 'home',
+                'screen-trips': 'trips',
+                'screen-user-esg': 'esg',
+                'screen-profile': 'profile'
+            };
+            const activeKey = navMap[screenId] || '';
+            document.querySelectorAll('#mobile-nav .nav-item[data-nav]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.nav === activeKey);
+            });
             if (screenId === 'screen-home') {
                 setTimeout(ensureHomeMap, 60);
             }
             if (screenId === 'screen-ride') {
                 setTimeout(ensureRideMap, 60);
+            }
+            if (screenId === 'screen-trips') {
+                renderTripsScreen();
+            }
+            if (screenId === 'screen-user-esg') {
+                renderUserEsgScreen();
+            }
+            if (screenId === 'screen-profile') {
+                renderProfileScreen();
             }
         }
 
@@ -1530,6 +1715,7 @@
         document.getElementById('reset-demo-btn').addEventListener('click', async () => {
             await fetch('/api/test/reset', { method: 'POST' });
             localStorage.removeItem('unibike_token');
+            clearAllUserRidesStorage();
             currentUser = null;
             if (rideTimerInterval) clearInterval(rideTimerInterval);
             await refreshHomeData();
@@ -1687,8 +1873,9 @@
             btn.addEventListener('click', () => {
                 const target = btn.dataset.nav;
                 if (target === 'home') showMobileScreen('screen-home');
-                if (target === 'qr') showMobileScreen('screen-qr');
-                if (target === 'b2b') switchTopMode('b2b');
+                if (target === 'trips') showMobileScreen('screen-trips');
+                if (target === 'esg') showMobileScreen('screen-user-esg');
+                if (target === 'profile') showMobileScreen('screen-profile');
             });
         });
 
@@ -1810,8 +1997,22 @@
                 document.getElementById('force-lock-box').classList.add('hidden');
                 if (rideTimerInterval) clearInterval(rideTimerInterval);
                 simulatedOvertimeMin = null;
+                const rideBike = data.ebike_id || document.getElementById('active-ride-bike').textContent;
+                const rideOrigin = data.doca_origem_id || document.getElementById('active-ride-dock').textContent;
+                const rideDurLabel = data.duracao_min >= 1 ? `${data.duracao_min} min` : `${data.duracao_seg}s`;
+                saveCompletedRideToStorage({
+                    id: rideId,
+                    ebike_id: rideBike,
+                    doca_origem: rideOrigin,
+                    doca_destino: data.doca_destino_id || docaId,
+                    distancia_km: data.distancia_km,
+                    duracao_label: rideDurLabel,
+                    co2_poupado_kg: data.co2_poupado_kg,
+                    penalizacao_eur: data.abandono_fora_doca ? (data.penalizacao_eur || '10.00') : null,
+                    timestamp: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+                });
                 document.getElementById('sum-dist').textContent = `${data.distancia_km} km`;
-                document.getElementById('sum-time').textContent = data.duracao_min >= 1 ? `${data.duracao_min} min` : `${data.duracao_seg}s`;
+                document.getElementById('sum-time').textContent = rideDurLabel;
                 document.getElementById('sum-co2').textContent = `${data.co2_poupado_kg} kg CO₂`;
                 const sumWarn = document.getElementById('summary-session-warning');
                 if (data.limite_sessao_excedido && data.aviso_limite_sessao) {
@@ -1911,6 +2112,7 @@
             }
             if (dashRes.ok) {
                 const dash = await dashRes.json();
+                window._companyEsg = dash;
                 document.getElementById('home-co2-total').textContent = `${dash.total_co2_poupado_kg} kg CO₂`;
             }
         }
