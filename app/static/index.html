@@ -839,16 +839,23 @@
                 <div id="screen-qr" class="hidden" style="display: flex; flex-direction: column; flex: 1;">
                     <div class="scanner-top" data-testid="unlock-section">
                         <div style="font-weight: 700; font-size: 1rem;">Ler Código QR</div>
-                        <div class="scanner-frame">
-                            <div class="scanner-line"></div>
-                            <svg width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5">
+                        <div class="scanner-frame" style="overflow: hidden;">
+                            <video id="qr-camera-video" playsinline muted autoplay class="hidden" style="width: 100%; height: 100%; object-fit: cover; border-radius: 15px;"></video>
+                            <div class="scanner-line" style="z-index: 2;"></div>
+                            <svg id="qr-placeholder-svg" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5">
                                 <rect x="3" y="3" width="7" height="7"></rect>
                                 <rect x="14" y="3" width="7" height="7"></rect>
                                 <rect x="3" y="14" width="7" height="7"></rect>
                                 <path d="M14 14h3v3h-3zM17 17h4v4h-4z"></path>
                             </svg>
                         </div>
-                        <div style="font-size: 0.8rem; color: #cbd5e1;">Aponte ou selecione o QR Code da e-Bike</div>
+                        <div style="font-size: 0.8rem; color: #cbd5e1;">Aponte a câmara ou selecione o QR Code da e-Bike</div>
+                        <div style="margin-top: 0.65rem;">
+                            <button type="button" id="toggle-camera-btn" data-testid="toggle-camera-btn" style="background: var(--brand); color: #064e3b; border: none; border-radius: 9999px; padding: 0.42rem 1rem; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                                Ligar Câmara
+                            </button>
+                        </div>
+                        <div id="camera-status" style="font-size: 0.74rem; color: #a7f3d0; margin-top: 0.35rem; min-height: 1rem;"></div>
                     </div>
                     <div class="bottom-sheet">
                         <form id="unlock-form">
@@ -1213,6 +1220,9 @@
         }
 
         function showMobileScreen(screenId) {
+            if (screenId !== 'screen-qr' && typeof stopQrCamera === 'function') {
+                stopQrCamera();
+            }
             hideAllMobileScreens();
             document.getElementById(screenId).classList.remove('hidden');
             const nav = document.getElementById('mobile-nav');
@@ -1499,7 +1509,140 @@
             showMobileScreen('screen-qr');
         });
 
-        document.getElementById('cancel-qr-btn').addEventListener('click', () => showMobileScreen('screen-home'));
+        document.getElementById('cancel-qr-btn').addEventListener('click', () => {
+            stopQrCamera();
+            showMobileScreen('screen-home');
+        });
+
+        let qrStream = null;
+        let qrScanTimer = null;
+        let qrCanvas = null;
+
+        function stopQrCamera() {
+            if (qrScanTimer) {
+                clearInterval(qrScanTimer);
+                qrScanTimer = null;
+            }
+            if (qrStream) {
+                qrStream.getTracks().forEach(t => t.stop());
+                qrStream = null;
+            }
+            const video = document.getElementById('qr-camera-video');
+            const svg = document.getElementById('qr-placeholder-svg');
+            const btn = document.getElementById('toggle-camera-btn');
+            if (video) {
+                video.srcObject = null;
+                video.classList.add('hidden');
+            }
+            if (svg) svg.classList.remove('hidden');
+            if (btn) btn.textContent = 'Ligar Câmara';
+        }
+
+        async function loadJsQrFallback() {
+            if (window.jsQR) return window.jsQR;
+            await new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+                s.onload = resolve;
+                s.onerror = reject;
+                document.head.appendChild(s);
+            });
+            return window.jsQR;
+        }
+
+        function handleDecodedQr(rawValue) {
+            const val = (rawValue || '').trim();
+            if (!val) return;
+            const match = val.match(/QR-BIKE-\d+/i);
+            const code = match ? match[0].toUpperCase() : val;
+            document.getElementById('qr-code-input').value = code;
+            const status = document.getElementById('camera-status');
+            if (status) status.textContent = `QR detetado: ${code}`;
+            stopQrCamera();
+        }
+
+        async function startQrCamera() {
+            const status = document.getElementById('camera-status');
+            const btn = document.getElementById('toggle-camera-btn');
+            const video = document.getElementById('qr-camera-video');
+            const svg = document.getElementById('qr-placeholder-svg');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                status.textContent = 'Câmara indisponível neste browser/ligação HTTPS.';
+                return;
+            }
+
+            try {
+                status.textContent = 'A iniciar câmara...';
+                qrStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                video.srcObject = qrStream;
+                await video.play();
+                video.classList.remove('hidden');
+                svg.classList.add('hidden');
+                btn.textContent = 'Desligar Câmara';
+
+                let detector = null;
+                if ('BarcodeDetector' in window) {
+                    try {
+                        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                    } catch (_) {
+                        detector = null;
+                    }
+                }
+                let jsQrFn = null;
+                if (!detector) {
+                    try {
+                        jsQrFn = await loadJsQrFallback();
+                    } catch (_) {
+                        jsQrFn = null;
+                    }
+                }
+
+                status.textContent = (detector || jsQrFn)
+                    ? 'A procurar código QR...'
+                    : 'Câmara ativa (leitura automática indisponível neste browser).';
+
+                qrScanTimer = setInterval(async () => {
+                    if (!qrStream || video.readyState < 2) return;
+                    try {
+                        if (detector) {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                handleDecodedQr(codes[0].rawValue);
+                            }
+                        } else if (jsQrFn) {
+                            if (!qrCanvas) qrCanvas = document.createElement('canvas');
+                            qrCanvas.width = video.videoWidth || 320;
+                            qrCanvas.height = video.videoHeight || 240;
+                            const ctx = qrCanvas.getContext('2d', { willReadFrequently: true });
+                            ctx.drawImage(video, 0, 0, qrCanvas.width, qrCanvas.height);
+                            const imgData = ctx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
+                            const res = jsQrFn(imgData.data, imgData.width, imgData.height);
+                            if (res && res.data) {
+                                handleDecodedQr(res.data);
+                            }
+                        }
+                    } catch (_) {
+                        // Ignorar erros pontuais de frame
+                    }
+                }, 250);
+            } catch (_) {
+                stopQrCamera();
+                status.textContent = 'Permissão de câmara recusada ou indisponível.';
+            }
+        }
+
+        document.getElementById('toggle-camera-btn').addEventListener('click', () => {
+            if (qrStream) {
+                stopQrCamera();
+                document.getElementById('camera-status').textContent = '';
+            } else {
+                startQrCamera();
+            }
+        });
         document.getElementById('back-to-map-btn').addEventListener('click', async () => {
             await refreshHomeData();
             showMobileScreen('screen-home');
