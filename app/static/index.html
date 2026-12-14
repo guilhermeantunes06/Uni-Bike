@@ -515,21 +515,48 @@
             .b2b-shell { grid-template-columns: 1fr; }
         }
         @media (max-width: 640px) {
+            body {
+                height: 100dvh;
+                min-height: 100dvh;
+                overflow: hidden;
+            }
             .mode-bar {
-                padding: 0.5rem 0.75rem;
+                padding: 0.45rem 0.75rem;
                 flex-wrap: wrap;
-                gap: 0.5rem;
+                gap: 0.4rem;
+                flex-shrink: 0;
             }
             .mobile-stage {
                 padding: 0;
+                flex: 1;
+                min-height: 0;
+                flex-direction: column;
                 align-items: stretch;
+                overflow: hidden;
             }
             .phone-shell {
                 max-width: 100%;
-                min-height: calc(100dvh - 54px);
+                min-height: 0;
+                flex: 1;
                 border-radius: 0;
                 border: none;
                 box-shadow: none;
+            }
+            .phone-content {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+            }
+            .map-screen {
+                min-height: 100%;
+            }
+            .bottom-nav {
+                flex-shrink: 0;
+            }
+            .b2b-shell {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
             }
         }
         .b2b-sidebar {
