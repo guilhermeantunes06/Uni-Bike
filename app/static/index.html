@@ -515,10 +515,15 @@
             .b2b-shell { grid-template-columns: 1fr; }
         }
         @media (max-width: 640px) {
-            body {
+            body:has(#mobile-view:not(.hidden)) {
                 height: 100dvh;
                 min-height: 100dvh;
                 overflow: hidden;
+            }
+            #b2b-view {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
             }
             .mode-bar {
                 padding: 0.45rem 0.75rem;
@@ -1274,6 +1279,22 @@
                             <div class="kpi-label">Distância total percorrida</div>
                             <div class="kpi-value" id="esg-km-total" data-testid="esg-km-total">0.0 km</div>
                         </div>
+                    </div>
+
+                    <div class="panel-card">
+                        <h3 style="margin-top: 0; font-size: 0.98rem;">Viagens Recentes (Anonimizado RGPD)</h3>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>e-Bike</th>
+                                    <th>Trajeto</th>
+                                    <th>Distância</th>
+                                    <th>CO₂</th>
+                                    <th>Hora</th>
+                                </tr>
+                            </thead>
+                            <tbody id="esg-recent-rides-list"></tbody>
+                        </table>
                     </div>
 
                     <p class="rgpd-note">Dados agregados: o portal não mostra trajetos nem identidades individuais dos utilizadores (RGPD).</p>
@@ -2307,6 +2328,32 @@
                 emptyEl.classList.remove('hidden');
             } else {
                 emptyEl.classList.add('hidden');
+            }
+
+            const recentEl = document.getElementById('esg-recent-rides-list');
+            if (recentEl) {
+                let allRides = [];
+                try {
+                    Object.keys(localStorage).forEach(k => {
+                        if (k.startsWith('unibike_user_rides_')) {
+                            const items = JSON.parse(localStorage.getItem(k) || '[]');
+                            allRides = allRides.concat(items);
+                        }
+                    });
+                } catch (_) {
+                    allRides = [];
+                }
+                recentEl.innerHTML = allRides.length
+                    ? allRides.map(r => `
+                        <tr>
+                            <td class="mono">${r.ebike_id}</td>
+                            <td>${r.doca_origem} → ${r.doca_destino}</td>
+                            <td>${r.distancia_km} km</td>
+                            <td><span class="badge badge-verde">${r.co2_poupado_kg} kg</span></td>
+                            <td>${r.timestamp || '-'}</td>
+                        </tr>
+                    `).join('')
+                    : '<tr><td colspan="5" style="color: var(--slate-500); text-align: center;">Ainda sem viagens registadas nesta sessão.</td></tr>';
             }
         }
 
