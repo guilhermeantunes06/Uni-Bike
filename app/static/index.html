@@ -1550,15 +1550,16 @@
             return window.jsQR;
         }
 
-        function handleDecodedQr(rawValue) {
+        async function handleDecodedQr(rawValue) {
             const val = (rawValue || '').trim();
             if (!val) return;
             const match = val.match(/QR-BIKE-\d+/i);
             const code = match ? match[0].toUpperCase() : val;
             document.getElementById('qr-code-input').value = code;
             const status = document.getElementById('camera-status');
-            if (status) status.textContent = `QR detetado: ${code}`;
+            if (status) status.textContent = `QR detetado: ${code} — a desbloquear...`;
             stopQrCamera();
+            await submitUnlock({ qr_code: code });
         }
 
         async function startQrCamera() {
