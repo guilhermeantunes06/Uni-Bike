@@ -688,15 +688,20 @@
         td { padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--slate-100); }
         .rgpd-note { font-size: 0.8rem; color: var(--slate-500); margin-top: 0.5rem; }
         .custom-dock-pin {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            width: max-content;
             background: #064e3b;
             color: white;
             padding: 4px 10px;
             border-radius: 9999px;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 700;
             border: 2px solid white;
-            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
-            white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
+            transform: translate(-50%, -50%);
         }
     </style>
 </head>
@@ -976,9 +981,9 @@
                             <select id="lock-dock-select" data-testid="lock-dock-select" style="margin-bottom: 0.8rem;">
                                 <option value="DOCA-02|40.6332|-8.6594">Cais Sul (Dentro do Geofence)</option>
                                 <option value="DOCA-01|40.6303|-8.6575">Cais Norte (Dentro do Geofence)</option>
-                                <option value="DOCA-03|40.6255|-8.6520">Campus Reitoria (Dentro do Geofence)</option>
-                                <option value="DOCA-04|40.6375|-8.6630">Parque da Cidade (Dentro do Geofence)</option>
-                                <option value="DOCA-05|40.6280|-8.6470">Polo Tecnológico (Dentro do Geofence)</option>
+                                <option value="DOCA-03|40.6313|-8.6528">Reitoria UA (Dentro do Geofence)</option>
+                                <option value="DOCA-04|40.6270|-8.6556">Crasto / Biblioteca (Dentro do Geofence)</option>
+                                <option value="DOCA-05|40.6290|-8.6621">Pista / Desporto (Dentro do Geofence)</option>
                                 <option value="DOCA-02|40.6400|-8.6700">Fora do Cais (&gt; 500m — Teste BR-04)</option>
                             </select>
                             <button type="button" id="lock-btn" class="btn-dark" data-testid="lock-btn">
@@ -1269,7 +1274,7 @@
         function ensureHomeMap() {
             if (typeof L === 'undefined') return;
             if (!homeMapInstance) {
-                homeMapInstance = L.map('home-map', { zoomControl: false }).setView([40.6317, -8.6584], 16);
+                homeMapInstance = L.map('home-map', { zoomControl: false }).setView([40.6305, -8.6572], 15);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     attribution: '&copy; OpenStreetMap'
                 }).addTo(homeMapInstance);
@@ -1298,8 +1303,10 @@
             homeMarkersLayer.clearLayers();
             docas.forEach(d => {
                 const icon = L.divIcon({
-                    className: '',
-                    html: `<div class="custom-dock-pin">${d.nome}: ${d.ebikes_disponiveis} livres</div>`
+                    className: 'dock-marker-wrap',
+                    iconSize: null,
+                    iconAnchor: [0, 0],
+                    html: `<div class="custom-dock-pin"><span style="width:7px;height:7px;border-radius:50%;background:#34d399;flex-shrink:0;"></span><span>${d.nome} · ${d.ebikes_disponiveis}</span></div>`
                 });
                 const marker = L.marker([d.latitude, d.longitude], { icon });
                 marker.on('click', () => document.getElementById('open-qr-btn').click());
