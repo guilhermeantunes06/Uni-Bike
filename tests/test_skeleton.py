@@ -32,7 +32,7 @@ def test_list_bikes_returns_seeded_fleet(client: TestClient) -> None:
     response = client.get("/api/ebikes")
     assert response.status_code == 200
     bikes = response.json()
-    assert len(bikes) == 4
+    assert len(bikes) == 10
     bike = next(b for b in bikes if b["id"] == "BIKE-001")
     assert bike["qr_code"] == "QR-BIKE-001"
     assert bike["estado"] == "Disponivel"

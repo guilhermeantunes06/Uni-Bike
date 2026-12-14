@@ -27,8 +27,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Uni-Bike API",
-    version="0.1.0",
-    description="Interface de serviços REST do sistema Uni-Bike (1.º Incremento).",
+    version="0.2.0",
+    description="Interface de serviços REST do sistema Uni-Bike (2.º Incremento — Épicos 1 e 2 + CR-01).",
     lifespan=lifespan,
 )
 

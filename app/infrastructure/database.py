@@ -5,7 +5,11 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent.parent / "unibike.db"
+DEFAULT_DB_PATH = (
+    Path("/tmp/unibike.db")
+    if os.environ.get("VERCEL")
+    else Path(__file__).resolve().parent.parent.parent / "unibike.db"
+)
 
 
 def get_db_path() -> str:
@@ -161,7 +165,7 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
         conn.execute(
             """
             INSERT OR IGNORE INTO utilizadores (id, email, nome, organizacao_id, ativo, password, role)
-            VALUES ('USR-001', 'colaborador@velotech.pt', 'César Carvalho', 'ORG-VELOTECH', 1, 'demo123', 'user');
+            VALUES ('USR-001', 'colaborador@velotech.pt', 'Utilizador Demo', 'ORG-VELOTECH', 1, 'demo123', 'user');
             """
         )
         conn.execute(
@@ -185,13 +189,12 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
         conn.execute(
             """
             INSERT OR IGNORE INTO docas (id, nome, latitude, longitude, raio_geofence_m, capacidade)
-            VALUES ('DOCA-01', 'Cais Norte', 40.6303, -8.6575, 15.0, 12);
-            """
-        )
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO docas (id, nome, latitude, longitude, raio_geofence_m, capacidade)
-            VALUES ('DOCA-02', 'Cais Sul', 40.6332, -8.6594, 15.0, 23);
+            VALUES
+                ('DOCA-01', 'Cais Norte', 40.6303, -8.6575, 15.0, 12),
+                ('DOCA-02', 'Cais Sul', 40.6332, -8.6594, 15.0, 23),
+                ('DOCA-03', 'Reitoria UA', 40.6313, -8.6528, 15.0, 16),
+                ('DOCA-04', 'Crasto / Biblioteca', 40.6270, -8.6556, 15.0, 14),
+                ('DOCA-05', 'Pista / Desporto', 40.6290, -8.6621, 15.0, 18);
             """
         )
         conn.execute(
@@ -201,7 +204,13 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
                 ('BIKE-001', 'QR-BIKE-001', 'MAN-001', 'Disponivel', 85, 40.6303, -8.6575, 'DOCA-01'),
                 ('BIKE-002', 'QR-BIKE-002', 'MAN-002', 'Disponivel', 92, 40.6303, -8.6575, 'DOCA-01'),
                 ('BIKE-003', 'QR-BIKE-003', 'MAN-003', 'Disponivel', 74, 40.6332, -8.6594, 'DOCA-02'),
-                ('BIKE-004', 'QR-BIKE-004', 'MAN-004', 'Disponivel', 45, 40.6332, -8.6594, 'DOCA-02');
+                ('BIKE-004', 'QR-BIKE-004', 'MAN-004', 'Disponivel', 45, 40.6332, -8.6594, 'DOCA-02'),
+                ('BIKE-005', 'QR-BIKE-005', 'MAN-005', 'Disponivel', 88, 40.6313, -8.6528, 'DOCA-03'),
+                ('BIKE-006', 'QR-BIKE-006', 'MAN-006', 'Disponivel', 65, 40.6313, -8.6528, 'DOCA-03'),
+                ('BIKE-007', 'QR-BIKE-007', 'MAN-007', 'Disponivel', 95, 40.6270, -8.6556, 'DOCA-04'),
+                ('BIKE-008', 'QR-BIKE-008', 'MAN-008', 'Disponivel', 54, 40.6270, -8.6556, 'DOCA-04'),
+                ('BIKE-009', 'QR-BIKE-009', 'MAN-009', 'Disponivel', 79, 40.6290, -8.6621, 'DOCA-05'),
+                ('BIKE-010', 'QR-BIKE-010', 'MAN-010', 'Disponivel', 38, 40.6290, -8.6621, 'DOCA-05');
             """
         )
         for bike_id, man_code in [
@@ -209,6 +218,12 @@ def seed_initial_data(conn: sqlite3.Connection | None = None) -> None:
             ("BIKE-002", "MAN-002"),
             ("BIKE-003", "MAN-003"),
             ("BIKE-004", "MAN-004"),
+            ("BIKE-005", "MAN-005"),
+            ("BIKE-006", "MAN-006"),
+            ("BIKE-007", "MAN-007"),
+            ("BIKE-008", "MAN-008"),
+            ("BIKE-009", "MAN-009"),
+            ("BIKE-010", "MAN-010"),
         ]:
             conn.execute(
                 "UPDATE ebikes SET codigo_manual = ? WHERE id = ? AND codigo_manual IS NULL",

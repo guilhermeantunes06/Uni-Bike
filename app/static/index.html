@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Uni-Bike — Plataforma B2B de gestão e partilha de e-bikes corporativas com telemetria IoT em tempo real e métricas ESG.">
     <title>Uni-Bike — Mobilidade que Une</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300B87C' stroke-width='2'%3E%3Ccircle cx='5.5' cy='17.5' r='3.5'/%3E%3Ccircle cx='18.5' cy='17.5' r='3.5'/%3E%3Cpath d='M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
     <style>
         :root {
             --brand: #00b87c;
@@ -111,8 +113,8 @@
         }
         .phone-shell {
             width: 100%;
-            max-width: 420px;
-            min-height: 710px;
+            max-width: 440px;
+            min-height: 760px;
             background: white;
             border-radius: 28px;
             border: 1px solid var(--slate-200);
@@ -198,7 +200,7 @@
         .btn-primary {
             width: 100%;
             padding: 0.78rem 1rem;
-            background: var(--brand);
+            background: #047857;
             color: white;
             border: none;
             border-radius: 10px;
@@ -206,7 +208,7 @@
             font-weight: 700;
             cursor: pointer;
         }
-        .btn-primary:hover { background: var(--brand-hover); }
+        .btn-primary:hover { background: #065f46; }
         .btn-dark {
             width: 100%;
             padding: 0.78rem 1rem;
@@ -254,7 +256,7 @@
             position: relative;
             display: flex;
             flex-direction: column;
-            min-height: 640px;
+            min-height: 700px;
             background: #d8e5c0;
         }
         .leaflet-container-box {
@@ -266,22 +268,23 @@
         .map-overlay-top {
             position: relative;
             z-index: 500;
-            padding: 0.85rem;
+            padding: 0.95rem;
             pointer-events: none;
         }
         .map-overlay-bottom {
             position: relative;
             z-index: 500;
             margin-top: auto;
-            padding: 0.85rem;
+            padding: 0.95rem;
             pointer-events: none;
         }
         .floating-card {
             background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(6px);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(226, 232, 240, 0.9);
             border-radius: 18px;
-            padding: 0.9rem 1rem;
-            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+            padding: 1rem 1.1rem;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
             pointer-events: auto;
         }
         .user-row {
@@ -313,17 +316,20 @@
             font-weight: 600;
         }
         .dock-quick-strip {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.5rem;
-            margin-bottom: 0.7rem;
+            display: flex;
+            gap: 0.6rem;
+            overflow-x: auto;
+            padding: 0.15rem 0.1rem 0.4rem;
+            margin-bottom: 0.65rem;
             pointer-events: auto;
+            scrollbar-width: thin;
         }
         .dock-pin-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 12px;
-            padding: 0.55rem 0.7rem;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            flex: 0 0 156px;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 14px;
+            padding: 0.65rem 0.8rem;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
             cursor: pointer;
             border: 1px solid var(--slate-200);
         }
@@ -393,22 +399,25 @@
 
         /* Mockup 04: Viagem Ativa */
         .ride-stat-box {
-            margin-top: 0.65rem;
+            margin-top: 0.75rem;
             background: var(--brand-mint);
-            border-radius: 12px;
-            padding: 0.8rem;
-            display: flex;
-            justify-content: space-around;
+            border: 1px solid #bbf7d0;
+            border-radius: 14px;
+            padding: 0.9rem 0.75rem;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
             text-align: center;
         }
         .ride-stat-val {
-            font-size: 1.3rem;
+            font-size: 1.2rem;
             font-weight: 800;
             color: var(--brand-dark);
         }
         .ride-stat-lbl {
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             color: var(--slate-700);
+            margin-top: 0.15rem;
         }
 
         /* Mockup 05: Resumo ESG */
@@ -504,6 +513,88 @@
         }
         @media (max-width: 780px) {
             .b2b-shell { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 640px) {
+            body:has(#mobile-view:not(.hidden)) {
+                height: 100dvh;
+                min-height: 100dvh;
+                overflow: hidden;
+            }
+            #b2b-view {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+            }
+            .mode-bar {
+                padding: 0.45rem 0.75rem;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+                flex-shrink: 0;
+            }
+            .mobile-stage {
+                padding: 0;
+                flex: 1;
+                min-height: 0;
+                flex-direction: column;
+                align-items: stretch;
+                overflow: hidden;
+            }
+            .phone-shell {
+                max-width: 100%;
+                min-height: 0;
+                flex: 1;
+                border-radius: 0;
+                border: none;
+                box-shadow: none;
+            }
+            .phone-content {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+            }
+            .map-screen {
+                min-height: 100%;
+            }
+            .bottom-nav {
+                flex-shrink: 0;
+            }
+            .b2b-shell {
+                display: flex;
+                flex-direction: column;
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+            }
+            .b2b-sidebar {
+                padding: 0.9rem 1rem;
+                gap: 0.75rem;
+            }
+            .side-brand {
+                margin-bottom: 0.65rem;
+            }
+            .side-nav {
+                grid-template-columns: 1fr 1fr;
+            }
+            .b2b-main {
+                padding: 1rem;
+                min-width: 0;
+            }
+            .kpi-grid {
+                grid-template-columns: 1fr;
+                gap: 0.75rem;
+            }
+            .panel-card {
+                padding: 1rem;
+                overflow-x: auto;
+            }
+            .filter-bar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .filter-bar input,
+            .filter-bar button {
+                width: 100%;
+            }
         }
         .b2b-sidebar {
             background: var(--navy);
@@ -634,15 +725,20 @@
         td { padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--slate-100); }
         .rgpd-note { font-size: 0.8rem; color: var(--slate-500); margin-top: 0.5rem; }
         .custom-dock-pin {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            width: max-content;
             background: #064e3b;
             color: white;
             padding: 4px 10px;
             border-radius: 9999px;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 700;
             border: 2px solid white;
-            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
-            white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
+            transform: translate(-50%, -50%);
         }
     </style>
 </head>
@@ -670,7 +766,7 @@
     <!-- =========================================================
          MODO 1: APP VIAJANTE (Mockups 01 a 05)
          ========================================================= -->
-    <div id="mobile-view" class="mobile-stage">
+    <main id="mobile-view" class="mobile-stage">
         <div class="phone-shell">
             <div class="phone-content">
 
@@ -790,7 +886,7 @@
                                 <button type="button" id="simulate-expire-reservation-btn" class="btn-outline" style="padding:0.35rem; font-size:0.75rem;" data-testid="simulate-expire-reservation-btn">Simular Expiração (15 min)</button>
                             </div>
                         </div>
-                        <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.55rem; font-size: 0.78rem;" data-testid="dock-detail-panel"></div>
+                        <div id="dock-detail-panel" class="floating-card hidden" style="margin-bottom: 0.65rem; font-size: 0.8rem; max-height: 185px; overflow-y: auto;" data-testid="dock-detail-panel"></div>
                         <div class="dock-quick-strip" id="mobile-docas-cards">
                             <!-- Preenchido via /api/docas -->
                         </div>
@@ -812,16 +908,23 @@
                 <div id="screen-qr" class="hidden" style="display: flex; flex-direction: column; flex: 1;">
                     <div class="scanner-top" data-testid="unlock-section">
                         <div style="font-weight: 700; font-size: 1rem;">Ler Código QR</div>
-                        <div class="scanner-frame">
-                            <div class="scanner-line"></div>
-                            <svg width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5">
+                        <div class="scanner-frame" style="overflow: hidden;">
+                            <video id="qr-camera-video" playsinline muted autoplay class="hidden" style="width: 100%; height: 100%; object-fit: cover; border-radius: 15px;"></video>
+                            <div class="scanner-line" style="z-index: 2;"></div>
+                            <svg id="qr-placeholder-svg" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5">
                                 <rect x="3" y="3" width="7" height="7"></rect>
                                 <rect x="14" y="3" width="7" height="7"></rect>
                                 <rect x="3" y="14" width="7" height="7"></rect>
                                 <path d="M14 14h3v3h-3zM17 17h4v4h-4z"></path>
                             </svg>
                         </div>
-                        <div style="font-size: 0.8rem; color: #cbd5e1;">Aponte ou selecione o QR Code da e-Bike</div>
+                        <div style="font-size: 0.8rem; color: #cbd5e1;">Aponte a câmara ou selecione o QR Code da e-Bike</div>
+                        <div style="margin-top: 0.65rem;">
+                            <button type="button" id="toggle-camera-btn" data-testid="toggle-camera-btn" style="background: var(--brand); color: #064e3b; border: none; border-radius: 9999px; padding: 0.42rem 1rem; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                                Ligar Câmara
+                            </button>
+                        </div>
+                        <div id="camera-status" style="font-size: 0.74rem; color: #a7f3d0; margin-top: 0.35rem; min-height: 1rem;"></div>
                     </div>
                     <div class="bottom-sheet">
                         <form id="unlock-form">
@@ -838,6 +941,8 @@
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-001'">QR-BIKE-001</button>
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-002'">QR-BIKE-002</button>
                                 <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-003'">QR-BIKE-003</button>
+                                <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-005'">QR-BIKE-005</button>
+                                <button type="button" class="quick-chip" onclick="document.getElementById('qr-code-input').value='QR-BIKE-007'">QR-BIKE-007</button>
                             </div>
                             <button type="submit" id="unlock-btn" class="btn-primary" data-testid="unlock-btn">
                                 Destrancar e Iniciar Viagem
@@ -890,14 +995,18 @@
                                     <div class="ride-stat-val mono" id="ride-timer" data-testid="ride-timer">00:00</div>
                                     <div class="ride-stat-lbl">Tempo</div>
                                 </div>
-                                <div>
+                                <div style="border-left: 1px solid #a7f3d0; border-right: 1px solid #a7f3d0; padding: 0 0.25rem;">
                                     <div class="ride-stat-val" id="active-ride-dock" data-testid="active-ride-dock">DOCA-01</div>
                                     <div class="ride-stat-lbl">Origem</div>
                                 </div>
+                                <div>
+                                    <div class="ride-stat-val">90 min</div>
+                                    <div class="ride-stat-lbl">Limite (BR-07)</div>
+                                </div>
                             </div>
-                            <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.45rem;">
-                                ID Viagem: <span class="mono" id="active-ride-id" data-testid="active-ride-id"></span>
-                                · Limite contínuo: <strong>90 min</strong> (BR-07)
+                            <div style="font-size: 0.74rem; color: var(--slate-500); margin-top: 0.6rem; display: flex; justify-content: space-between; align-items: center;">
+                                <span>ID Viagem: <span class="mono" id="active-ride-id" data-testid="active-ride-id"></span></span>
+                                <span>Geofence: 15 m</span>
                             </div>
                             <div id="session-limit-warning" class="alert-msg alert-warn hidden" data-testid="session-limit-warning"></div>
                         </div>
@@ -905,18 +1014,23 @@
 
                     <div class="map-overlay-bottom">
                         <div class="floating-card">
-                            <label for="lock-dock-select">Doca de Devolução (Simulação GPS)</label>
-                            <select id="lock-dock-select" data-testid="lock-dock-select">
+                            <label for="lock-dock-select" style="margin-bottom: 0.4rem;">Doca de Devolução (Simulação GPS)</label>
+                            <select id="lock-dock-select" data-testid="lock-dock-select" style="margin-bottom: 0.8rem;">
                                 <option value="DOCA-02|40.6332|-8.6594">Cais Sul (Dentro do Geofence)</option>
                                 <option value="DOCA-01|40.6303|-8.6575">Cais Norte (Dentro do Geofence)</option>
+                                <option value="DOCA-03|40.6313|-8.6528">Reitoria UA (Dentro do Geofence)</option>
+                                <option value="DOCA-04|40.6270|-8.6556">Crasto / Biblioteca (Dentro do Geofence)</option>
+                                <option value="DOCA-05|40.6290|-8.6621">Pista / Desporto (Dentro do Geofence)</option>
                                 <option value="DOCA-02|40.6400|-8.6700">Fora do Cais (&gt; 500m — Teste BR-04)</option>
                             </select>
                             <button type="button" id="lock-btn" class="btn-dark" data-testid="lock-btn">
                                 Finalizar e Trancar no Cais
                             </button>
-                            <button type="button" id="simulate-overtime-btn" class="btn-outline" style="margin-top: 0.5rem; font-size: 0.78rem; padding: 0.5rem;" data-testid="simulate-overtime-btn">
-                                Simular Sessão &gt; 90 min (Demo CR-01)
-                            </button>
+                            <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slate-200);">
+                                <button type="button" id="simulate-overtime-btn" class="btn-outline" style="font-size: 0.78rem; padding: 0.5rem;" data-testid="simulate-overtime-btn">
+                                    Simular Sessão &gt; 90 min (Demo CR-01)
+                                </button>
+                            </div>
                             <div id="lock-error" class="alert-msg alert-error hidden" data-testid="lock-error"></div>
                             <div id="force-lock-box" class="alert-msg alert-warn hidden" style="margin-top: 0.5rem;" data-testid="force-lock-box">
                                 <div style="margin-bottom: 0.45rem;">Fora de doca oficial (BR-04). Abandono fora de zona aplica taxa de penalização de <strong>10,00 €</strong>.</div>
@@ -958,17 +1072,94 @@
                         Voltar ao Mapa
                     </button>
                 </div>
+
+                <!-- 06_MinhasViagens -->
+                <div id="screen-trips" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; flex: 1;" data-testid="my-trips-panel">
+                    <div>
+                        <h2 style="margin: 0 0 0.2rem; font-size: 1.2rem;">Minhas Viagens</h2>
+                        <p style="margin: 0; font-size: 0.82rem; color: var(--slate-500);">Histórico de viagens realizadas nesta sessão</p>
+                    </div>
+                    <div id="my-trips-list" style="display: flex; flex-direction: column; gap: 0.65rem; flex: 1;"></div>
+                </div>
+
+                <!-- 07_ImpactoESG_Conta -->
+                <div id="screen-user-esg" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; gap: 0.9rem; flex: 1;" data-testid="user-esg-panel">
+                    <div>
+                        <h2 style="margin: 0 0 0.2rem; font-size: 1.2rem;">Impacto ESG</h2>
+                        <p style="margin: 0; font-size: 0.82rem; color: var(--slate-500);">Contributo pessoal e global da organização</p>
+                    </div>
+                    <div style="background: var(--navy); color: white; border-radius: 16px; padding: 1.15rem;">
+                        <div style="font-size: 0.78rem; color: #94a3b8; font-weight: 600;">O TEU IMPACTO NESTA CONTA</div>
+                        <div id="user-esg-co2" style="font-size: 2rem; font-weight: 800; color: var(--brand); margin: 0.25rem 0 0.75rem;">0.00 kg CO₂</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; border-top: 1px solid #1e293b; padding-top: 0.75rem;">
+                            <div>
+                                <div style="font-size: 0.74rem; color: #94a3b8;">Viagens</div>
+                                <strong id="user-esg-rides" style="font-size: 1.1rem;">0</strong>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.74rem; color: #94a3b8;">Distância</div>
+                                <strong id="user-esg-km" style="font-size: 1.1rem;">0.0 km</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 16px; padding: 1.05rem;">
+                        <div style="font-size: 0.78rem; color: var(--slate-500); font-weight: 700; margin-bottom: 0.55rem;">IMPACTO DA EMPRESA (VELOTECH)</div>
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; text-align: center;">
+                            <div>
+                                <div id="user-company-co2" style="font-weight: 800; color: var(--brand-dark); font-size: 1.05rem;">0.00 kg</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">CO₂ evitado</div>
+                            </div>
+                            <div>
+                                <div id="user-company-rides" style="font-weight: 800; color: var(--slate-900); font-size: 1.05rem;">0</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">Viagens</div>
+                            </div>
+                            <div>
+                                <div id="user-company-km" style="font-weight: 800; color: var(--slate-900); font-size: 1.05rem;">0.0 km</div>
+                                <div style="font-size: 0.72rem; color: var(--slate-500);">Distância</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 08_Perfil -->
+                <div id="screen-profile" class="hidden" style="padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; flex: 1;" data-testid="profile-panel">
+                    <div>
+                        <h2 style="margin: 0 0 1rem; font-size: 1.2rem;">Perfil</h2>
+                        <div style="border: 1px solid var(--slate-200); border-radius: 16px; padding: 1.15rem; background: #f8fafc;">
+                            <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem;">
+                                <div class="avatar" id="profile-avatar" style="width: 48px; height: 48px; font-size: 1.05rem;">UD</div>
+                                <div>
+                                    <div id="profile-name" style="font-weight: 800; font-size: 1.05rem; color: var(--slate-900);">Utilizador Demo</div>
+                                    <div id="profile-email" class="mono" style="font-size: 0.78rem; color: var(--slate-500);">colaborador@velotech.pt</div>
+                                </div>
+                            </div>
+                            <div style="border-top: 1px solid var(--slate-200); padding-top: 0.85rem; display: grid; gap: 0.55rem; font-size: 0.85rem;">
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span style="color: var(--slate-500);">Organização</span>
+                                    <strong id="profile-org">VeloTech Solutions</strong>
+                                </div>
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span style="color: var(--slate-500);">Perfil de Acesso</span>
+                                    <strong id="profile-role">Utilizador</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="logout-btn" class="btn-outline" style="color: #991b1b; border-color: #fecaca; background: #fef2f2; margin-top: 1.25rem;" data-testid="logout-btn">
+                        Sair da Conta
+                    </button>
+                </div>
             </div>
 
             <!-- Barra Inferior Mobile (só visível autenticado) -->
             <nav id="mobile-nav" class="bottom-nav hidden">
                 <button type="button" class="nav-item active" data-nav="home">Início</button>
-                <button type="button" class="nav-item" data-nav="qr">Ler QR</button>
-                <button type="button" class="nav-item" data-nav="b2b">Portal B2B</button>
-                <button type="button" id="logout-btn" class="nav-item" data-testid="logout-btn">Sair</button>
+                <button type="button" class="nav-item" data-nav="trips">Minhas Viagens</button>
+                <button type="button" class="nav-item" data-nav="esg">Impacto ESG</button>
+                <button type="button" class="nav-item" data-nav="profile">Perfil</button>
             </nav>
         </div>
-    </div>
+    </main>
 
     <!-- =========================================================
          MODO 2: PORTAL B2B / CONSOLA ADMIN ECRÃ INTEIRO (Mockup 06)
@@ -1090,6 +1281,22 @@
                         </div>
                     </div>
 
+                    <div class="panel-card">
+                        <h3 style="margin-top: 0; font-size: 0.98rem;">Viagens Recentes (Anonimizado RGPD)</h3>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>e-Bike</th>
+                                    <th>Trajeto</th>
+                                    <th>Distância</th>
+                                    <th>CO₂</th>
+                                    <th>Hora</th>
+                                </tr>
+                            </thead>
+                            <tbody id="esg-recent-rides-list"></tbody>
+                        </table>
+                    </div>
+
                     <p class="rgpd-note">Dados agregados: o portal não mostra trajetos nem identidades individuais dos utilizadores (RGPD).</p>
                 </section>
 
@@ -1146,7 +1353,7 @@
         </div>
     </div>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
         let currentUser = null;
         let rideTimerInterval = null;
@@ -1169,12 +1376,104 @@
         }
 
         function hideAllMobileScreens() {
-            ['screen-login', 'screen-home', 'screen-qr', 'screen-ride', 'screen-summary'].forEach(id => {
+            ['screen-login', 'screen-home', 'screen-qr', 'screen-ride', 'screen-summary', 'screen-trips', 'screen-user-esg', 'screen-profile'].forEach(id => {
                 document.getElementById(id).classList.add('hidden');
             });
         }
 
+        function getRidesStorageKey() {
+            const email = currentUser && currentUser.email ? currentUser.email : 'anon';
+            return `unibike_user_rides_${email}`;
+        }
+
+        function loadUserRidesFromStorage() {
+            try {
+                const raw = localStorage.getItem(getRidesStorageKey());
+                return raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveCompletedRideToStorage(ride) {
+            try {
+                const rides = loadUserRidesFromStorage();
+                rides.unshift(ride);
+                localStorage.setItem(getRidesStorageKey(), JSON.stringify(rides));
+            } catch (_) {
+                // Ignorar erro de localStorage
+            }
+        }
+
+        function clearAllUserRidesStorage() {
+            try {
+                Object.keys(localStorage).forEach(k => {
+                    if (k.startsWith('unibike_user_rides_')) localStorage.removeItem(k);
+                });
+            } catch (_) {
+                // Ignorar
+            }
+        }
+
+        function renderTripsScreen() {
+            const listEl = document.getElementById('my-trips-list');
+            const rides = loadUserRidesFromStorage();
+            if (!rides.length) {
+                listEl.innerHTML = `
+                    <div style="border: 1px dashed var(--slate-300); border-radius: 16px; padding: 1.5rem 1rem; text-align: center; background: #f8fafc;">
+                        <div style="font-weight: 700; color: var(--slate-700); margin-bottom: 0.3rem;">Ainda não realizaste viagens nesta sessão</div>
+                        <div style="font-size: 0.8rem; color: var(--slate-500); margin-bottom: 0.9rem;">Lê o QR Code de uma e-bike no mapa para começar a pedalar.</div>
+                        <button type="button" class="btn-primary" style="width: auto; padding: 0.5rem 1.1rem; font-size: 0.85rem;" onclick="showMobileScreen('screen-home')">Ir para o Mapa</button>
+                    </div>
+                `;
+                return;
+            }
+            listEl.innerHTML = rides.map(r => `
+                <div style="border: 1px solid var(--slate-200); border-radius: 14px; padding: 0.85rem 1rem; background: white;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                        <strong class="mono" style="color: var(--brand-dark);">${r.ebike_id}</strong>
+                        <span class="badge badge-verde">${r.co2_poupado_kg} kg CO₂</span>
+                    </div>
+                    <div style="font-size: 0.82rem; color: var(--slate-700); margin-bottom: 0.3rem;">
+                        ${r.doca_origem} → ${r.doca_destino}
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--slate-500);">
+                        <span>${r.distancia_km} km · ${r.duracao_label}</span>
+                        <span>${r.timestamp}</span>
+                    </div>
+                    ${r.penalizacao_eur ? `<div class="badge badge-vermelho" style="margin-top: 0.4rem;">Penalização: ${r.penalizacao_eur} €</div>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function renderUserEsgScreen() {
+            const rides = loadUserRidesFromStorage();
+            const totalKm = rides.reduce((acc, r) => acc + Number(r.distancia_km || 0), 0);
+            const totalCo2 = rides.reduce((acc, r) => acc + Number(r.co2_poupado_kg || 0), 0);
+            document.getElementById('user-esg-co2').textContent = `${totalCo2.toFixed(2)} kg CO₂`;
+            document.getElementById('user-esg-rides').textContent = String(rides.length);
+            document.getElementById('user-esg-km').textContent = `${totalKm.toFixed(2)} km`;
+
+            const dash = window._companyEsg || {};
+            document.getElementById('user-company-co2').textContent = `${dash.total_co2_poupado_kg ?? '0.00'} kg`;
+            document.getElementById('user-company-rides').textContent = String(dash.total_viagens ?? 0);
+            document.getElementById('user-company-km').textContent = `${dash.total_km ?? '0.0'} km`;
+        }
+
+        function renderProfileScreen() {
+            if (!currentUser) return;
+            const initials = (currentUser.nome || 'UD').split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
+            document.getElementById('profile-avatar').textContent = initials;
+            document.getElementById('profile-name').textContent = currentUser.nome || 'Utilizador';
+            document.getElementById('profile-email').textContent = currentUser.email || '';
+            document.getElementById('profile-org').textContent = currentUser.organizacao_nome || currentUser.organizacao_id || 'VeloTech Solutions';
+            document.getElementById('profile-role').textContent = currentUser.role === 'admin' ? 'Administrador' : 'Utilizador';
+        }
+
         function showMobileScreen(screenId) {
+            if (screenId !== 'screen-qr' && typeof stopQrCamera === 'function') {
+                stopQrCamera();
+            }
             hideAllMobileScreens();
             document.getElementById(screenId).classList.remove('hidden');
             const nav = document.getElementById('mobile-nav');
@@ -1183,18 +1482,37 @@
             } else {
                 nav.classList.remove('hidden');
             }
+            const navMap = {
+                'screen-home': 'home',
+                'screen-trips': 'trips',
+                'screen-user-esg': 'esg',
+                'screen-profile': 'profile'
+            };
+            const activeKey = navMap[screenId] || '';
+            document.querySelectorAll('#mobile-nav .nav-item[data-nav]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.nav === activeKey);
+            });
             if (screenId === 'screen-home') {
                 setTimeout(ensureHomeMap, 60);
             }
             if (screenId === 'screen-ride') {
                 setTimeout(ensureRideMap, 60);
             }
+            if (screenId === 'screen-trips') {
+                renderTripsScreen();
+            }
+            if (screenId === 'screen-user-esg') {
+                renderUserEsgScreen();
+            }
+            if (screenId === 'screen-profile') {
+                renderProfileScreen();
+            }
         }
 
         function ensureHomeMap() {
             if (typeof L === 'undefined') return;
             if (!homeMapInstance) {
-                homeMapInstance = L.map('home-map', { zoomControl: false }).setView([40.6317, -8.6584], 16);
+                homeMapInstance = L.map('home-map', { zoomControl: false }).setView([40.6305, -8.6572], 15);
                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     attribution: '&copy; OpenStreetMap'
                 }).addTo(homeMapInstance);
@@ -1223,8 +1541,10 @@
             homeMarkersLayer.clearLayers();
             docas.forEach(d => {
                 const icon = L.divIcon({
-                    className: '',
-                    html: `<div class="custom-dock-pin">${d.nome}: ${d.ebikes_disponiveis} livres</div>`
+                    className: 'dock-marker-wrap',
+                    iconSize: null,
+                    iconAnchor: [0, 0],
+                    html: `<div class="custom-dock-pin"><span style="width:7px;height:7px;border-radius:50%;background:#34d399;flex-shrink:0;"></span><span>${d.nome} · ${d.ebikes_disponiveis}</span></div>`
                 });
                 const marker = L.marker([d.latitude, d.longitude], { icon });
                 marker.on('click', () => document.getElementById('open-qr-btn').click());
@@ -1448,6 +1768,7 @@
         document.getElementById('reset-demo-btn').addEventListener('click', async () => {
             await fetch('/api/test/reset', { method: 'POST' });
             localStorage.removeItem('unibike_token');
+            clearAllUserRidesStorage();
             currentUser = null;
             if (rideTimerInterval) clearInterval(rideTimerInterval);
             await refreshHomeData();
@@ -1461,7 +1782,141 @@
             showMobileScreen('screen-qr');
         });
 
-        document.getElementById('cancel-qr-btn').addEventListener('click', () => showMobileScreen('screen-home'));
+        document.getElementById('cancel-qr-btn').addEventListener('click', () => {
+            stopQrCamera();
+            showMobileScreen('screen-home');
+        });
+
+        let qrStream = null;
+        let qrScanTimer = null;
+        let qrCanvas = null;
+
+        function stopQrCamera() {
+            if (qrScanTimer) {
+                clearInterval(qrScanTimer);
+                qrScanTimer = null;
+            }
+            if (qrStream) {
+                qrStream.getTracks().forEach(t => t.stop());
+                qrStream = null;
+            }
+            const video = document.getElementById('qr-camera-video');
+            const svg = document.getElementById('qr-placeholder-svg');
+            const btn = document.getElementById('toggle-camera-btn');
+            if (video) {
+                video.srcObject = null;
+                video.classList.add('hidden');
+            }
+            if (svg) svg.classList.remove('hidden');
+            if (btn) btn.textContent = 'Ligar Câmara';
+        }
+
+        async function loadJsQrFallback() {
+            if (window.jsQR) return window.jsQR;
+            await new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+                s.onload = resolve;
+                s.onerror = reject;
+                document.head.appendChild(s);
+            });
+            return window.jsQR;
+        }
+
+        async function handleDecodedQr(rawValue) {
+            const val = (rawValue || '').trim();
+            if (!val) return;
+            const match = val.match(/QR-BIKE-\d+/i);
+            const code = match ? match[0].toUpperCase() : val;
+            document.getElementById('qr-code-input').value = code;
+            const status = document.getElementById('camera-status');
+            if (status) status.textContent = `QR detetado: ${code} — a desbloquear...`;
+            stopQrCamera();
+            await submitUnlock({ qr_code: code });
+        }
+
+        async function startQrCamera() {
+            const status = document.getElementById('camera-status');
+            const btn = document.getElementById('toggle-camera-btn');
+            const video = document.getElementById('qr-camera-video');
+            const svg = document.getElementById('qr-placeholder-svg');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                status.textContent = 'Câmara indisponível neste browser/ligação HTTPS.';
+                return;
+            }
+
+            try {
+                status.textContent = 'A iniciar câmara...';
+                qrStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                video.srcObject = qrStream;
+                await video.play();
+                video.classList.remove('hidden');
+                svg.classList.add('hidden');
+                btn.textContent = 'Desligar Câmara';
+
+                let detector = null;
+                if ('BarcodeDetector' in window) {
+                    try {
+                        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                    } catch (_) {
+                        detector = null;
+                    }
+                }
+                let jsQrFn = null;
+                if (!detector) {
+                    try {
+                        jsQrFn = await loadJsQrFallback();
+                    } catch (_) {
+                        jsQrFn = null;
+                    }
+                }
+
+                status.textContent = (detector || jsQrFn)
+                    ? 'A procurar código QR...'
+                    : 'Câmara ativa (leitura automática indisponível neste browser).';
+
+                qrScanTimer = setInterval(async () => {
+                    if (!qrStream || video.readyState < 2) return;
+                    try {
+                        if (detector) {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                handleDecodedQr(codes[0].rawValue);
+                            }
+                        } else if (jsQrFn) {
+                            if (!qrCanvas) qrCanvas = document.createElement('canvas');
+                            qrCanvas.width = video.videoWidth || 320;
+                            qrCanvas.height = video.videoHeight || 240;
+                            const ctx = qrCanvas.getContext('2d', { willReadFrequently: true });
+                            ctx.drawImage(video, 0, 0, qrCanvas.width, qrCanvas.height);
+                            const imgData = ctx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
+                            const res = jsQrFn(imgData.data, imgData.width, imgData.height);
+                            if (res && res.data) {
+                                handleDecodedQr(res.data);
+                            }
+                        }
+                    } catch (_) {
+                        // Ignorar erros pontuais de frame
+                    }
+                }, 250);
+            } catch (_) {
+                stopQrCamera();
+                status.textContent = 'Permissão de câmara recusada ou indisponível.';
+            }
+        }
+
+        document.getElementById('toggle-camera-btn').addEventListener('click', () => {
+            if (qrStream) {
+                stopQrCamera();
+                document.getElementById('camera-status').textContent = '';
+            } else {
+                startQrCamera();
+            }
+        });
         document.getElementById('back-to-map-btn').addEventListener('click', async () => {
             await refreshHomeData();
             showMobileScreen('screen-home');
@@ -1471,8 +1926,9 @@
             btn.addEventListener('click', () => {
                 const target = btn.dataset.nav;
                 if (target === 'home') showMobileScreen('screen-home');
-                if (target === 'qr') showMobileScreen('screen-qr');
-                if (target === 'b2b') switchTopMode('b2b');
+                if (target === 'trips') showMobileScreen('screen-trips');
+                if (target === 'esg') showMobileScreen('screen-user-esg');
+                if (target === 'profile') showMobileScreen('screen-profile');
             });
         });
 
@@ -1585,6 +2041,13 @@
                 });
                 const data = await res.json();
                 if (!res.ok) {
+                    if (res.status === 404) {
+                        if (rideTimerInterval) clearInterval(rideTimerInterval);
+                        simulatedOvertimeMin = null;
+                        await refreshHomeData();
+                        showMobileScreen('screen-home');
+                        return;
+                    }
                     showError('lock-error', data.detail || 'Erro ao encerrar viagem.');
                     if (!forcarForaDoca && (data.detail || '').toLowerCase().includes('geofence')) {
                         document.getElementById('force-lock-box').classList.remove('hidden');
@@ -1594,8 +2057,22 @@
                 document.getElementById('force-lock-box').classList.add('hidden');
                 if (rideTimerInterval) clearInterval(rideTimerInterval);
                 simulatedOvertimeMin = null;
+                const rideBike = data.ebike_id || document.getElementById('active-ride-bike').textContent;
+                const rideOrigin = data.doca_origem_id || document.getElementById('active-ride-dock').textContent;
+                const rideDurLabel = data.duracao_min >= 1 ? `${data.duracao_min} min` : `${data.duracao_seg}s`;
+                saveCompletedRideToStorage({
+                    id: rideId,
+                    ebike_id: rideBike,
+                    doca_origem: rideOrigin,
+                    doca_destino: data.doca_destino_id || docaId,
+                    distancia_km: data.distancia_km,
+                    duracao_label: rideDurLabel,
+                    co2_poupado_kg: data.co2_poupado_kg,
+                    penalizacao_eur: data.abandono_fora_doca ? (data.penalizacao_eur || '10.00') : null,
+                    timestamp: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+                });
                 document.getElementById('sum-dist').textContent = `${data.distancia_km} km`;
-                document.getElementById('sum-time').textContent = data.duracao_min >= 1 ? `${data.duracao_min} min` : `${data.duracao_seg}s`;
+                document.getElementById('sum-time').textContent = rideDurLabel;
                 document.getElementById('sum-co2').textContent = `${data.co2_poupado_kg} kg CO₂`;
                 const sumWarn = document.getElementById('summary-session-warning');
                 if (data.limite_sessao_excedido && data.aviso_limite_sessao) {
@@ -1695,6 +2172,7 @@
             }
             if (dashRes.ok) {
                 const dash = await dashRes.json();
+                window._companyEsg = dash;
                 document.getElementById('home-co2-total').textContent = `${dash.total_co2_poupado_kg} kg CO₂`;
             }
         }
@@ -1850,6 +2328,32 @@
                 emptyEl.classList.remove('hidden');
             } else {
                 emptyEl.classList.add('hidden');
+            }
+
+            const recentEl = document.getElementById('esg-recent-rides-list');
+            if (recentEl) {
+                let allRides = [];
+                try {
+                    Object.keys(localStorage).forEach(k => {
+                        if (k.startsWith('unibike_user_rides_')) {
+                            const items = JSON.parse(localStorage.getItem(k) || '[]');
+                            allRides = allRides.concat(items);
+                        }
+                    });
+                } catch (_) {
+                    allRides = [];
+                }
+                recentEl.innerHTML = allRides.length
+                    ? allRides.map(r => `
+                        <tr>
+                            <td class="mono">${r.ebike_id}</td>
+                            <td>${r.doca_origem} → ${r.doca_destino}</td>
+                            <td>${r.distancia_km} km</td>
+                            <td><span class="badge badge-verde">${r.co2_poupado_kg} kg</span></td>
+                            <td>${r.timestamp || '-'}</td>
+                        </tr>
+                    `).join('')
+                    : '<tr><td colspan="5" style="color: var(--slate-500); text-align: center;">Ainda sem viagens registadas nesta sessão.</td></tr>';
             }
         }
 

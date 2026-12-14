@@ -113,12 +113,12 @@
 | `UC-04.S1` | `UC-04` | FB | Encerramento de viagem em doca oficial com geofence | EP-01 | Done (`v0.1`) |
 | `UC-06.S1` | `UC-06` | FB + E1 | Telemetria em tempo real, cores de bateria e alerta offline | EP-01 | Done (`v0.1`) |
 | `UC-08.S1` | `UC-08` | FB + A1 | Dashboard ESG anónimo e exportação PDF/CSV | EP-01 | Done (`v0.1`) |
-| `CR-01` | `UC-06`, `UC-04` | Alteração `BR-05` + Nova `BR-07` | Alerta crítico de bateria sobe para `<20%` e sessão máxima limitada a `90 min` | CR-01 | Approved |
-| `UC-02.S1` | `UC-02` | FB + A1, E1 | Consulta de mapa/docas e pesquisa manual sem GPS | EP-02 | Planned |
-| `UC-03.S1` | `UC-03` | FB + A1, E1 | Reserva antecipada de e-bike por 15 min com expiração automática | EP-02 | Planned |
-| `UC-01.S2` | `UC-01` | FB + A1 | Desbloqueio com inserção manual de código alfanumérico | EP-02 | Planned |
-| `UC-01.S3` | `UC-01` | FB + E1, E2 | Tratamento de exceções no desbloqueio com sugestão da e-bike funcional mais próxima | EP-02 | Planned |
-| `UC-04.S2` | `UC-04` | FB + A1 | Deteção e penalização por abandono fora de doca oficial | EP-02 | Planned |
+| `CR-01` | `UC-06`, `UC-04` | Alteração `BR-05` + Nova `BR-07` | Alerta crítico de bateria sobe para `<20%` e sessão máxima limitada a `90 min` | CR-01 | Done (`v0.2`) |
+| `UC-02.S1` | `UC-02` | FB + A1, E1 | Consulta de mapa/docas e pesquisa manual sem GPS | EP-02 | Done (`v0.2`) |
+| `UC-03.S1` | `UC-03` | FB + A1, E1 | Reserva antecipada de e-bike por 15 min com expiração automática | EP-02 | Done (`v0.2`) |
+| `UC-01.S2` | `UC-01` | FB + A1 | Desbloqueio com inserção manual de código alfanumérico | EP-02 | Done (`v0.2`) |
+| `UC-01.S3` | `UC-01` | FB + E1, E2 | Tratamento de exceções no desbloqueio com sugestão da e-bike funcional mais próxima | EP-02 | Done (`v0.2`) |
+| `UC-04.S2` | `UC-04` | FB + A1 | Deteção e penalização por abandono fora de doca oficial | EP-02 | Done (`v0.2`) |
 
 ---
 
@@ -154,12 +154,12 @@
 | `UC-04` | `UC-04.S1` | `CT-04.1` | `BR-03`, `BR-04`, `RNF-01`, `RNF-06` | `uc-04-s1-encerrar-viagem` (Arquivada) | `SCRUM-83` |
 | `UC-06` | `UC-06.S1` | `CT-06.1`, `CT-06.3` | `BR-05`, `RNF-02` | `uc-06-s1-telemetria-frota` (Arquivada) | `SCRUM-84` |
 | `UC-08` | `UC-08.S1` | `CT-08.1`, `CT-08.2` | `BR-03`, `RNF-04` | `uc-08-s1-dashboard-esg` (Arquivada) | `SCRUM-85` |
-| `UC-06`, `UC-04` | **`CR-01`** | `CT-06.1 [CR-01]`, `CT-04.3 [CR-01]` | `BR-05 [CR-01]`, `BR-07 [CR-01]` | `cr-01-bateria-critica-e-limite-sessao` (`MODIFIED`) | `CR-01` |
-| `UC-02` | `UC-02.S1` | `CT-02.1`, `CT-02.2` | `RNF-03` | `uc-02-s1-mapa-disponibilidade` (`ADDED`) | `SCRUM-74` |
-| `UC-03` | `UC-03.S1` | `CT-03.1`, `CT-03.2` | `BR-02`, `BR-05` | `uc-03-s1-reservar-ebike` (`ADDED`) | `SCRUM-75` |
-| `UC-01` | `UC-01.S2` | `CT-01.2` | `BR-01`, `BR-02` | `uc-01-s2-desbloqueio-manual` (`MODIFIED`) | `SCRUM-72` |
-| `UC-01` | `UC-01.S3` | `CT-01.3` | `BR-05 [CR-01]`, `BR-02`, `BR-06` | `uc-01-s3-excecoes-desbloqueio` (`MODIFIED`) | `SCRUM-73` |
-| `UC-04` | `UC-04.S2` | `CT-04.2` | `BR-04` | `uc-04-s2-abandono-fora-doca` (`MODIFIED`) | `SCRUM-76` |
+| `UC-06`, `UC-04` | **`CR-01`** | `CT-06.1 [CR-01]`, `CT-04.3 [CR-01]` | `BR-05 [CR-01]`, `BR-07 [CR-01]` | `cr-01-bateria-critica-e-limite-sessao` (`MODIFIED`, Arquivada) | `SCRUM-86` |
+| `UC-02` | `UC-02.S1` | `CT-02.1`, `CT-02.2` | `RNF-03` | `uc-02-s1-mapa-disponibilidade` (`ADDED`, Arquivada) | `SCRUM-74` |
+| `UC-03` | `UC-03.S1` | `CT-03.1`, `CT-03.2` | `BR-02`, `BR-05` | `uc-03-s1-reservar-ebike` (`ADDED`, Arquivada) | `SCRUM-75` |
+| `UC-01` | `UC-01.S2` | `CT-01.2` | `BR-01`, `BR-02` | `uc-01-s2-desbloqueio-manual` (`MODIFIED`, Arquivada) | `SCRUM-72` |
+| `UC-01` | `UC-01.S3` | `CT-01.3` | `BR-05 [CR-01]`, `BR-02`, `BR-06` | `uc-01-s3-excecoes-desbloqueio` (`MODIFIED`, Arquivada) | `SCRUM-73` |
+| `UC-04` | `UC-04.S2` | `CT-04.2` | `BR-04` | `uc-04-s2-abandono-fora-doca` (`MODIFIED`, Arquivada) | `SCRUM-76` |
 
 ---
 
